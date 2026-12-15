@@ -12,8 +12,9 @@ import re
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
-SOURCES = {
+SOURCES: dict[str, dict[str, Any]] = {
     "euvd-exploited": {
         "url": "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page={page}",
         "publisher": "ENISA - EU Vulnerability Database, exploited vulnerabilities (primary)",
@@ -75,7 +76,10 @@ def sync(data_dir: Path, names: list[str] | None = None) -> list[dict]:
                 raw = _get(src["url"])
                 data = json.loads(raw)
                 records = data["vulnerabilities"] if isinstance(data, dict) and "vulnerabilities" in data else data
-        except (OSError, ValueError, KeyError) as e:
+            if not isinstance(records, list):
+                raise ValueError("feed did not return a list of records")
+            records = [safe(r) for r in records if isinstance(r, dict)]  # stored as sanitised data only
+        except (OSError, ValueError, KeyError, TypeError) as e:
             results.append({"source": name, "ok": False, "error": str(e)[:200]})
             continue
         meta = {"source": name, "publisher": src["publisher"], "url": src["url"], "fetched_at": time.time(),

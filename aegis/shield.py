@@ -283,7 +283,7 @@ def plan_quarantine(path: str, data_dir: Path) -> dict:
     return {"kind": "quarantine", "params": params,
             "effect": f"copy {real} to {dest} (mode 0400, folder 0700), check its SHA-256, then delete the original",
             "commands": [f"cp {real} {dest}", f"chmod 0400 {dest}", f"rm {real}"],
-            "rollback": {"commands": [f"cp {dest} {real}", f"chmod {oct(params['mode'])} {real}"]}}
+            "rollback": {"commands": [f"cp {dest} {real}", f"chmod {oct(st.st_mode & 0o777)} {real}"]}}
 
 
 def validate_quarantine(p: dict, data_dir: Path) -> None:

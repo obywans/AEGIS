@@ -173,7 +173,8 @@ class Store:
             db.execute("UPDATE findings SET status=? WHERE id=?", (status, finding_id))
 
     def findings(self, status: str | None = None) -> list[dict]:
-        q, args = "SELECT * FROM findings", ()
+        q = "SELECT * FROM findings"
+        args: tuple[str, ...] = ()
         if status:
             q, args = q + " WHERE status=?", (status,)
         out = []
@@ -251,7 +252,8 @@ class Store:
                 db.execute(f"UPDATE actions SET {k}=? WHERE id=?", (v, action_id))  # noqa: S608 - k is whitelisted
 
     def actions(self, finding_id: str | None = None) -> list[dict]:
-        q, args = "SELECT * FROM actions", ()
+        q = "SELECT * FROM actions"
+        args: tuple[str, ...] = ()
         if finding_id:
             q, args = q + " WHERE finding_id=?", (finding_id,)
         rows = self.db.execute(q + " ORDER BY id DESC", args)

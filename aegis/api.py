@@ -100,7 +100,7 @@ def create_app(cfg, store) -> FastAPI:
         return code if code in S else "en"
 
     def lang(req: Request) -> str:
-        return req.cookies.get("lang") if req.cookies.get("lang") in S else "en"
+        return safe_lang(req.cookies.get("lang", ""))
 
     def page(req: Request, name: str, **ctx):
         lg = lang(req)
