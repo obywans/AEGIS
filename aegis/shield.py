@@ -316,7 +316,7 @@ def validate_quarantine(p: dict, data_dir: Path) -> None:
         raise ShieldError("invalid quarantine path")
     _check_target(p["path"], data_dir)
     dest = Path(p["dest"])
-    if dest.parent != _private(data_dir) / "quarantine" or not dest.name.startswith(p["sha256"] + "."):
+    if dest.parent != Path(os.path.realpath(data_dir)) / "private" / "quarantine" or not dest.name.startswith(p["sha256"] + "."):
         raise ShieldError("quarantine copy is outside the A.E.G.I.S. quarantine folder")
     if not re.fullmatch(r"[0-9a-f]{64}", p["sha256"]) or p["mode"] & ~0o777:
         raise ShieldError("invalid quarantine parameters")
@@ -436,7 +436,7 @@ def plan_harden_sshd(data_dir: Path) -> dict:
 
 
 def validate_harden_sshd(p: dict, data_dir: Path) -> None:
-    if p["file"] != str(SSHD) or Path(p["backup"]).parent != _private(data_dir) / "backups":
+    if p["file"] != str(SSHD) or Path(p["backup"]).parent != Path(os.path.realpath(data_dir)) / "private" / "backups":
         raise ShieldError("invalid harden-sshd parameters")
 
 

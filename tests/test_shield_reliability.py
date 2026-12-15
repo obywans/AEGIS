@@ -216,3 +216,9 @@ def test_readable_key_is_refused(s, victim, as_root):
     with pytest.raises(shield.ShieldError, match="shield.key"):
         shield.execute(s, shield.plan_quarantine(str(victim), s.path.parent), None, confirm=True, actor="t")
     assert victim.exists()
+
+
+def test_dry_run_does_not_create_private_folder(s, victim):
+    plan = shield.plan_quarantine(str(victim), s.path.parent)
+    shield.execute(s, plan, None, confirm=False, actor="t")
+    assert not (s.path.parent / "private").exists() and victim.exists()

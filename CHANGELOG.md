@@ -27,7 +27,7 @@ Security hardening release. Each item has a test; details in docs/ENGINEERING_RE
 
 ### Changed (compatibility)
 - Rollback of actions recorded by 0.1.0 is refused (they have no signature); A.E.G.I.S. prints the manual undo commands.
-- Quarantine copies have mode 0400 (root read only) in a 0700 folder, not mode 000.
+- Quarantine copies have mode 0400 (root read only), not mode 000. The key, lock, quarantine and backups moved to `<data>/private/` (root, 0700). Files that 0.1.0 put in `<data>/quarantine/` and `<data>/backups/` stay where they are.
 - Upgrade: follow docs/INSTALL.md, section "Privilege separation".
 
 ## 0.1.0 - 2026-12-15
