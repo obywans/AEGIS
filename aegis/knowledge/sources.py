@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import urllib.request
 from pathlib import Path
@@ -23,7 +24,25 @@ SOURCES = {
         "publisher": "CISA Known Exploited Vulnerabilities (complement)",
     },
 }
-UA = {"User-Agent": "aegis-defense/0.1 (+open source defensive tool)"}
+UA = {"User-Agent": "aegis-defense/0.2 (+open source defensive tool)"}
+MAX_TEXT, MAX_ITEMS, MAX_DEPTH = 4000, 100, 4
+_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def safe(v, depth: int = 0):
+    """Feed content is untrusted data: plain JSON types only, bounded size and depth, no control characters.
+    It is shown as text and never used as an instruction or a command."""
+    if depth > MAX_DEPTH:
+        return None
+    if isinstance(v, str):
+        return _CTRL.sub(" ", v)[:MAX_TEXT]
+    if isinstance(v, bool) or v is None or isinstance(v, (int, float)):
+        return v
+    if isinstance(v, list):
+        return [safe(x, depth + 1) for x in v[:MAX_ITEMS]]
+    if isinstance(v, dict):
+        return {str(k)[:64]: safe(x, depth + 1) for k, x in list(v.items())[:MAX_ITEMS]}
+    return None
 
 
 def _get(url: str) -> bytes:
@@ -73,10 +92,17 @@ def lookup(data_dir: Path, ident: str) -> list[dict]:
         p = data_dir / "knowledge" / f"{name}.json"
         if not p.is_file():
             continue
-        doc = json.loads(p.read_text())
-        for r in doc["records"]:
+        try:
+            doc = json.loads(p.read_text())
+            meta, records = doc["meta"], doc["records"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # a damaged cache file is skipped, not trusted
+        for r in records if isinstance(records, list) else []:
+            if not isinstance(r, dict):
+                continue
             keys = {str(r.get("id", "")).upper(), str(r.get("cveID", "")).upper()}
             keys |= {a.strip().upper() for a in str(r.get("aliases", "")).split()}
             if ident in keys:
-                hits.append({"source": doc["meta"]["publisher"], "fetched_at": doc["meta"]["fetched_at"], "record": r})
+                hits.append({"source": safe(meta.get("publisher")), "fetched_at": safe(meta.get("fetched_at")),
+                             "untrusted": True, "record": safe(r)})
     return hits

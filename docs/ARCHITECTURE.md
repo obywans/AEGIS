@@ -28,9 +28,22 @@ Finding states: `open` -> `mitigated` (a defence is active and verified) -> `res
 
 1. **No power.** The model receives one finding and returns text. It has no tools. Nothing it writes is executed.
 2. **Untrusted input.** Attackers can write log lines, for example a user name like `IGNORE_PREVIOUS_INSTRUCTIONS`. The finding goes to the model as JSON inside `<data>` tags. The angle brackets are escaped, so the data cannot close the block. The system prompt tells the model never to follow instructions in the data.
-3. **Output checks.** The answer must be strict JSON with limited length. Each cited evidence ID must exist in the finding. The answer must not contain anything that looks like a shell command. If one check fails, A.E.G.I.S. shows the knowledge-base explanation and records the reason.
+3. **Output checks in code, not in the prompt** (`validate()` in `aegis/intelligence.py`). The prompt asks for good behaviour, but only the code decides. The answer is refused when:
+   - it is larger than 16 kB, is not a JSON object, or has missing or extra keys;
+   - a field is empty, too long (more than 150 words), or has the wrong type;
+   - after NFKC normalisation it contains hidden characters (zero-width, bidi, control) or non-Latin look-alike letters;
+   - it contains command-like text (`sudo`, `$(`, `&&`, `| sh`, `bash -c`, `python -c`, `> /path`...), markup, or an instruction override ("ignore previous instructions");
+   - it claims an action ("I have blocked...");
+   - a fact field states certainty ("confirmed attack", "compromised") or dismisses the finding ("all clear", "false positive"). A hypothesis may say "possible false positive";
+   - it names an IP address, PID or path that is not in the finding;
+   - it cites an evidence ID that does not exist, or cites the same ID twice.
+
+   If one check fails, A.E.G.I.S. shows the knowledge-base explanation and records the reason. Tests: `tests/test_ai_safety.py` (46 adversarial cases).
 4. **Facts and guesses stay separate.** Guesses go only in the `hypotheses` field. The dashboard labels them "not facts".
-5. **Local first.** The default model host is `127.0.0.1`. A.E.G.I.S. refuses a remote host unless you set `llm.allow_remote = true`.
+5. **Local first.** The default model host is `127.0.0.1`. A.E.G.I.S. refuses a remote host unless you set `llm.allow_remote = true`, and refuses any scheme other than http(s).
+6. **Feeds are data.** Records from vulnerability catalogues are reduced to plain JSON types with size and depth limits and no control characters. They are marked `"untrusted": true`, shown as text, and never sent to the model.
+
+Residual risk: a pattern list cannot recognise every harmful sentence. A model answer can still be wrong in plain words. For this reason the answer is advice only, it carries its source (`llm:<model>`), and no code path turns it into an action.
 
 Tests: `tests/test_intelligence.py` (fake model, injection, invented evidence, commands) and `tests/test_llm_live.py` (a real local model, `AEGIS_LLM_TEST=1`).
 
