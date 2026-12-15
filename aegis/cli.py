@@ -241,6 +241,9 @@ def cmd_serve(a, cfg, store):
 
     from .api import create_app, ensure_token
     tok = ensure_token(cfg)
+    if a.host not in ("127.0.0.1", "::1", "localhost"):
+        print(f"WARNING: the dashboard listens on {a.host}, not only on this computer. It has no TLS. "
+              "Use an SSH tunnel or a TLS reverse proxy instead.", file=sys.stderr)
     print(f"Dashboard: http://{a.host}:{a.port}/  - token file: {cfg.data_dir / 'token'}")
     if a.show_token:
         print(f"token: {tok}")

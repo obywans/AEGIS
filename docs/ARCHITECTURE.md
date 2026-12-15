@@ -108,8 +108,12 @@ Remote append-only storage is not built into A.E.G.I.S.; steps 3-4 are the suppo
 ## Web dashboard
 
 - Binds to `127.0.0.1` by default. A random token is stored in `<data_dir>/token` (mode 600).
-- Session cookie: `HttpOnly`, `SameSite=Strict`. Every state-changing request checks `Origin` and `Sec-Fetch-Site`, because another port on 127.0.0.1 counts as the same site for cookies. API writes (`POST /api/...`) accept only the `Authorization: Bearer` header, never the cookie.
-- Content-Security-Policy `default-src 'self'`. No external scripts, fonts or images.
+- Login: the token gives a random session ID (12 hours). The token itself never goes into a cookie. Log out deletes the session on the server. After 10 failed logins in one minute, the login page answers HTTP 429 for one minute; each failure is audited (`login.failed`).
+- Session cookie: `HttpOnly`, `SameSite=Strict`, `Secure` behind HTTPS. Every state-changing request checks `Origin` and `Sec-Fetch-Site`, because another port on 127.0.0.1 counts as the same site for cookies. API writes (`POST /api/...`) accept only the `Authorization: Bearer` header, never the cookie.
+- Headers on every response: Content-Security-Policy `default-src 'self'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. No external scripts, fonts or images.
+- The status card never shows a reassuring state that the data does not support: after a partial scan or with a damaged baseline it shows "Limited view"; an automatic baseline shows "not approved".
+- `aegis serve --host` with an address other than loopback prints a warning (no TLS).
+- No route starts a defensive action (a test lists every write route).
 - Jinja2 autoescaping. All evidence text is shown as text.
 - `packaging/aegis-web.service` runs as the user `aegis`, not root. The scan button queues a request in the `requests` table. The root monitor (`aegis watch`) runs only the allowlisted operation `scan`. See docs/INSTALL.md.
 - Trust boundary: the `aegis` user can write the database. It can therefore change findings, analyses and audit rows (the audit chain shows edits, but a writer can rebuild the chain; see "Audit log"). It cannot make root run a rollback, because each action carries an HMAC from a key that only root can read.

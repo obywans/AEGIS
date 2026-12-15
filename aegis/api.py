@@ -7,6 +7,7 @@ that the root monitor ('aegis watch') runs: the dashboard never gets root power 
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hmac
 import os
@@ -23,9 +24,12 @@ from fastapi.templating import Jinja2Templates
 
 from . import __version__, engine, guide, intelligence, report
 from .i18n import S
+from .storage import BaselineError
 
 WEB = Path(str(resources.files("aegis").joinpath("web")))
 COOKIE = "aegis_session"
+SESSION_TTL = 12 * 3600
+LOGIN_WINDOW, LOGIN_MAX_FAILS = 60.0, 10
 
 
 def ensure_token(cfg) -> str:
@@ -48,9 +52,23 @@ def create_app(cfg, store) -> FastAPI:
         h = req.headers.get("authorization", "")
         return h[7:].strip() if h.startswith("Bearer ") else ""
 
+    sessions: dict[str, float] = {}  # session id -> expiry; the token itself never goes into a cookie
+    fails: collections.deque[float] = collections.deque()
+
+    def session_ok(sid: str) -> bool:
+        exp = sessions.get(sid)
+        if exp is None:
+            return False
+        if exp < time.time():
+            sessions.pop(sid, None)
+            return False
+        return True
+
     def authed(req: Request, cookie_ok: bool = True) -> bool:
-        got = bearer(req) or (req.cookies.get(COOKIE, "") if cookie_ok else "")
-        return bool(got) and hmac.compare_digest(got.encode(), token.encode())
+        got = bearer(req)
+        if got:
+            return hmac.compare_digest(got.encode(), token.encode())
+        return cookie_ok and session_ok(req.cookies.get(COOKIE, ""))
 
     @app.middleware("http")
     async def guard(req: Request, call_next):
@@ -92,7 +110,15 @@ def create_app(cfg, store) -> FastAPI:
         scans = store.scans(1)
         open_f = store.findings("open")
         bad = any(f["severity"] in ("high", "critical") for f in open_f)
-        return {"scanned": bool(scans), "bad": bad, "open": len(open_f), "last": scans[0] if scans else None,
+        last = scans[0] if scans else None
+        try:
+            base, base_error = store.system_baseline(), None
+        except BaselineError as e:
+            base, base_error = None, str(e)
+        # never show a reassuring state that the data does not support
+        limited = bool(last and (last.get("partial") or last.get("baseline_error"))) or base_error is not None
+        return {"scanned": bool(scans), "bad": bad, "open": len(open_f), "last": last, "limited": limited,
+                "baseline_approved": bool(base and base.get("approved", True)), "baseline_error": base_error,
                 "pending_requests": store.pending_requests()}
 
     def get_f(fid: str) -> dict:
@@ -112,15 +138,27 @@ def create_app(cfg, store) -> FastAPI:
 
     @app.post("/login")
     def login(req: Request, token_in: str = Form(..., alias="token")):
-        if not hmac.compare_digest(token_in.strip(), token):
-            time.sleep(1)
+        now = time.time()
+        while fails and fails[0] < now - LOGIN_WINDOW:
+            fails.popleft()
+        if len(fails) >= LOGIN_MAX_FAILS:  # global limit: the dashboard has one user, so this is enough
+            resp = page(req, "login.html", error=True, too_many=True)
+            resp.status_code = 429
+            return resp
+        if not hmac.compare_digest(token_in.strip().encode(), token.encode()):
+            fails.append(now)
+            store.audit("web", "login.failed", {"recent_failures": len(fails)})
             return page(req, "login.html", error=True)
+        sid = secrets.token_urlsafe(32)
+        sessions[sid] = now + SESSION_TTL
         resp = RedirectResponse("/", status_code=303)
-        resp.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=req.url.scheme == "https")
+        resp.set_cookie(COOKIE, sid, httponly=True, samesite="strict", secure=req.url.scheme == "https",
+                        max_age=SESSION_TTL)
         return resp
 
     @app.get("/logout")
-    def logout():
+    def logout(req: Request):
+        sessions.pop(req.cookies.get(COOKIE, ""), None)
         resp = RedirectResponse("/login", status_code=303)
         resp.delete_cookie(COOKIE)
         return resp

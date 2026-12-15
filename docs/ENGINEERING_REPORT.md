@@ -120,3 +120,20 @@ Changes:
 Limit: a file replaced by another file with the same content, mode, owner and size is not detected (the inode is not part of the state). An attacker who can write the database can edit both the baseline and its history.
 
 Evidence: macOS 126 passed, 3 skipped; lab image as root 126 passed, 4 skipped; lab test passed.
+
+## Gate 6: dashboard security
+
+Fixed in Gate 1: CSRF from another local port (G1-5), open redirect (G1-11), token file race (G1-12), bad language value (G1-13), root service (G1-4).
+
+Fixed in this gate:
+
+| Finding | Severity | Fix |
+|---|---|---|
+| The session cookie held the access token itself; log out did not end the session (a copied cookie stayed valid until the token changed) | Medium | Random server-side session ID, 12 h expiry, log out deletes it |
+| No limit on login attempts; `time.sleep(1)` held a server thread | Low | 10 failures per minute, then HTTP 429; failures audited |
+| Status card said "Protected" after a partial scan or with an untrusted baseline | Low (misleading) | "Limited view", baseline state shown, wording "No open high or critical findings in the last full scan" |
+| No `X-Frame-Options` / `Cache-Control` | Low | Added |
+
+`tests/test_dashboard_security.py` (10 tests): session ID not token, logout replay, expiry, login limit, headers on every page, write-route allowlist (no shield route), cross-site and cookie-only API writes, stored XSS in title, evidence and analysis, honest status, `/healthz` content.
+
+Not done: TLS in the dashboard itself (use an SSH tunnel or a reverse proxy); sessions are in memory and end when the service restarts.

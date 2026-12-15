@@ -4,7 +4,11 @@ S = {
     "en": {
         "subtitle": "AI Defensive Intelligence for Everyone", "dashboard": "Dashboard", "threats": "Threat center",
         "reports": "Reports", "audit": "Audit log", "privacy": "Privacy", "settings": "Settings", "logout": "Log out",
-        "status": "Protection status", "ok": "Protected: no open high or critical findings",
+        "status": "Protection status", "ok": "No open high or critical findings in the last full scan",
+        "limited": "Limited view: the last scan was partial or the baseline is not trusted",
+        "queued": "Scan requested. The monitor service runs it within a few seconds.",
+        "baseline_unapproved": "Baseline recorded automatically and not approved. It is not proof that this system is clean.",
+        "baseline_error": "Baseline problem", "too_many": "Too many failed attempts. Wait one minute.",
         "warn": "Attention: open high or critical findings", "unknown": "No scan yet", "scan_now": "Scan now",
         "last_scan": "Last scan", "devices": "Devices", "device_note": "This version monitors this Linux computer. "
         "Several computers and networks are on the roadmap.", "open": "Open", "severity": "Severity",
@@ -27,7 +31,11 @@ S = {
     "es": {
         "subtitle": "Inteligencia defensiva con IA para todos", "dashboard": "Panel", "threats": "Centro de amenazas",
         "reports": "Informes", "audit": "Registro de auditoría", "privacy": "Privacidad", "settings": "Configuración",
-        "logout": "Salir", "status": "Estado de protección", "ok": "Protegido: sin hallazgos altos o críticos abiertos",
+        "logout": "Salir", "status": "Estado de protección", "ok": "Sin hallazgos altos o críticos abiertos en el último análisis completo",
+        "limited": "Vista limitada: el último análisis fue parcial o la línea base no es fiable",
+        "queued": "Análisis solicitado. El servicio de supervisión lo ejecuta en pocos segundos.",
+        "baseline_unapproved": "Línea base registrada automáticamente y no aprobada. No prueba que este equipo esté limpio.",
+        "baseline_error": "Problema con la línea base", "too_many": "Demasiados intentos fallidos. Espere un minuto.",
         "warn": "Atención: hay hallazgos altos o críticos abiertos", "unknown": "Todavía no hay análisis",
         "scan_now": "Analizar ahora", "last_scan": "Último análisis", "devices": "Dispositivos",
         "device_note": "Esta versión supervisa este ordenador Linux. Varios ordenadores y redes están en la hoja de ruta.",
