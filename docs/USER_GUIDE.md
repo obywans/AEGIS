@@ -54,6 +54,22 @@ sudo aegis shield rollback <action-id>                             # undo
 
 Warning: before `harden-sshd`, make sure that you can log in as a normal user with sudo.
 
+### Recovery after a failed or interrupted action
+
+`aegis shield list` shows each action with its status:
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `applied` | The change is active | `aegis shield rollback <id>` undoes it |
+| `pending` | The command stopped during the change (crash, power loss, Ctrl+C). The state is unknown | Run `aegis shield rollback <id>`. If the change did not happen, rollback fails without damage; then the system is already in the old state |
+| `failed` | The change did not happen, or A.E.G.I.S. removed its partial work | Nothing |
+| `rolled-back` | The change was undone | Nothing |
+
+When rollback refuses or fails, A.E.G.I.S. prints the reason and the manual undo commands, and writes `shield.rollback_refused` or `shield.rollback_failed` in the audit log. Examples:
+- **harden-sshd:** you edited `sshd_config` after the change. Your edits stay. The original file is in `/var/lib/aegis/backups/`.
+- **quarantine:** a new file with the same name exists. A.E.G.I.S. does not overwrite it. The quarantine copy stays in `/var/lib/aegis/quarantine/`.
+- **block-ip:** the block does not survive a reboot. After a reboot, rollback fails because the block is already gone.
+
 ## 6. Verify
 
 ```sh

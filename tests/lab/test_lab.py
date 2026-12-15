@@ -99,6 +99,9 @@ def test_full_defensive_cycle(tmp_path):
     a4 = j("shield", "harden-sshd", "--finding", cfg_f["id"], "--confirm")
     assert all(a["verified"] for a in (a1, a2, a3, a4)), (a1, a2, a3, a4)
     assert ATTACKER in subprocess.run(["nft", "list", "set", "inet", "aegis", "blocklist4"], capture_output=True, text=True).stdout
+    again = aegis("shield", "block-ip", ATTACKER, "--allow-private", "--confirm", ok=False)
+    assert again.returncode != 0 and "already blocked" in again.stderr  # repeated execution is refused
+    assert [a["status"] for a in j("shield", "list")].count("applied") == 4
     assert aegis("shield", "quarantine", "/etc/passwd", ok=False).returncode != 0  # system paths refused
 
     # 7. verification

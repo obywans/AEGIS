@@ -72,3 +72,28 @@ The AI module has no tools and no import of `subprocess`, `os`, `shutil` or `shi
 All 46 pass after the fix. Feed records are sanitised (`aegis/knowledge/sources.py: safe()`).
 
 Not tested: a real local model. Ollama was not running on the test machine. `tests/test_llm_live.py` exists for that (`AEGIS_LLM_TEST=1`). The false-rejection rate of the stricter validator on real model output is **not measured**.
+
+## Gate 3: shield reliability and rollback
+
+`tests/test_shield_reliability.py` (14 tests) uses real files and a real child process (SIGSTOP/SIGCONT). The lab adds real nftables and sshd.
+
+| Case | Result |
+|---|---|
+| Dry run | No file, folder or database row changes (checked with `stat`) |
+| Failure before execution (missing or replaced file) | Refused in pre-check, `shield.refused` audited, no action row |
+| Failure during execution (content changed after plan) | Status `failed`, no partial quarantine copy |
+| Partial completion (copy done, delete refused) | **Fixed:** the copy is removed; before, it stayed next to the original |
+| Failure after execution (post-check false) | Recorded as `verified: fail` |
+| Interrupted process or machine | Row stays `pending`; rollback restores the file |
+| Concurrent operation | Refused by `shield.lock` |
+| Failed rollback (a new file has the name) | Nothing overwritten, status stays `applied`, `shield.rollback_failed` audited |
+| Repeated execution | Refused (quarantine: file gone; suspend: already stopped; block-ip: already blocked; harden-sshd: already set) |
+| Double rollback | Refused |
+| Tampered action row | Refused (`signature`), `shield.rollback_refused` audited |
+| PID reuse | Refused (start time check; pidfd on Linux) |
+
+Fixes in this gate: partial-completion clean-up, idempotent `harden-sshd` (the marker line was added again on each run), quarantine pre-check of the file inode, quarantine copy mode 0400 (root read only) instead of 000 so that verification can read it without root bypass.
+
+Not tested: a real power loss of the machine (simulated by an interrupt after the change); `nft` missing at run time; Linux kernels older than 5.3 (no pidfd).
+
+Evidence: macOS 101 passed, 3 skipped. Lab image as root: 101 passed, 4 skipped; lab test passed, including "repeated block refused".

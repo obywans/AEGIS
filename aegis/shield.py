@@ -281,8 +281,8 @@ def plan_quarantine(path: str, data_dir: Path) -> dict:
               "dev": st.st_dev, "ino": st.st_ino, "sha256": digest, "dest": str(dest),
               "mode": st.st_mode & 0o777, "uid": st.st_uid, "gid": st.st_gid}
     return {"kind": "quarantine", "params": params,
-            "effect": f"copy {real} to {dest} (mode 000), check its SHA-256, then delete the original",
-            "commands": [f"cp {real} {dest}", f"chmod 000 {dest}", f"rm {real}"],
+            "effect": f"copy {real} to {dest} (mode 0400, folder 0700), check its SHA-256, then delete the original",
+            "commands": [f"cp {real} {dest}", f"chmod 0400 {dest}", f"rm {real}"],
             "rollback": {"commands": [f"cp {dest} {real}", f"chmod {oct(params['mode'])} {real}"]}}
 
 
@@ -300,7 +300,16 @@ def validate_quarantine(p: dict, data_dir: Path) -> None:
 
 
 def precheck_quarantine(p: dict) -> None:
-    os.close(_open_parent(p))
+    dfd = _open_parent(p)
+    try:
+        try:
+            st = os.stat(p["name"], dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError as e:
+            raise ShieldError(f"{p['path']} no longer exists; nothing to do") from e
+        if (st.st_dev, st.st_ino) != (p["dev"], p["ino"]):
+            raise ShieldError(f"{p['path']} was replaced since the plan; run the plan again")
+    finally:
+        os.close(dfd)
 
 
 def exec_quarantine(p: dict) -> None:
@@ -319,7 +328,7 @@ def exec_quarantine(p: dict) -> None:
             out = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             try:
                 digest = _copy_fd(fd, out)
-                os.fchmod(out, 0)
+                os.fchmod(out, 0o400)  # owner (root) read only, never executable; folder is 0700
             finally:
                 os.close(out)
         finally:
@@ -331,7 +340,11 @@ def exec_quarantine(p: dict) -> None:
         if (st2.st_dev, st2.st_ino) != (p["dev"], p["ino"]):
             dest.unlink()
             raise ShieldError(f"{p['path']} was replaced during the copy; nothing done")
-        os.unlink(p["name"], dir_fd=dfd)  # copy + unlink: a running process keeps its open file
+        try:
+            os.unlink(p["name"], dir_fd=dfd)  # copy + unlink: a running process keeps its open file
+        except OSError:
+            dest.unlink()  # partial completion: remove the copy, the original stays
+            raise
     finally:
         os.close(dfd)
 
@@ -379,7 +392,8 @@ MARK = "# Set by A.E.G.I.S. shield harden-sshd\nPermitRootLogin no\n"
 
 
 def _hardened(text: str) -> str:
-    lines = [ln for ln in text.splitlines() if not re.match(r"\s*PermitRootLogin\b", ln, re.I)]
+    lines = [ln for ln in text.splitlines()
+             if not re.match(r"\s*PermitRootLogin\b", ln, re.I) and ln != MARK.splitlines()[0]]
     return MARK + "\n".join(lines) + "\n"
 
 
@@ -443,8 +457,11 @@ def _replace(target: Path, data: bytes, test: bool) -> None:
 def precheck_harden_sshd(p: dict) -> None:
     if not SSHD_BIN:
         raise ShieldError("sshd binary not found: the new file cannot be tested, so nothing is changed")
-    if _sha256_bytes(Path(p["file"]).read_bytes()) != p["sha256_before"]:
+    text = Path(p["file"]).read_bytes()
+    if _sha256_bytes(text) != p["sha256_before"]:
         raise ShieldError(f"{p['file']} changed since the plan; run the plan again")
+    if text.decode(errors="replace").startswith(MARK):
+        raise ShieldError("PermitRootLogin no is already set by A.E.G.I.S.; nothing to do")
 
 
 def exec_harden_sshd(p: dict) -> str:
