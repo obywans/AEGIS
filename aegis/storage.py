@@ -30,6 +30,27 @@ CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, ts REAL, actor TEXT
 """
 
 GENESIS = "0" * 64
+EXPORT_FORMAT = "aegis-audit-export/1"
+
+
+def row_hash(prev: str, r: dict) -> str:
+    return hashlib.sha256(f"{prev}|{r['ts']!r}|{r['actor']}|{r['event']}|{r['detail']}".encode()).hexdigest()
+
+
+def check_chain(rows: list[dict]) -> dict:
+    prev, expected_seq = GENESIS, None
+    for n, r in enumerate(rows, 1):
+        try:
+            if expected_seq is not None and r["seq"] != expected_seq:
+                return {"ok": False, "entries": n, "first_bad": r["seq"], "reason": f"gap: row {expected_seq} is missing"}
+            if r["prev"] != prev:
+                return {"ok": False, "entries": n, "first_bad": r["seq"], "reason": "link to the previous row is wrong"}
+            if r["hash"] != row_hash(prev, r):
+                return {"ok": False, "entries": n, "first_bad": r["seq"], "reason": "row content does not match its hash"}
+        except (KeyError, TypeError):
+            return {"ok": False, "entries": n, "first_bad": None, "reason": "malformed row"}
+        prev, expected_seq = r["hash"], r["seq"] + 1
+    return {"ok": True, "entries": len(rows), "first_bad": None, "reason": ""}
 
 
 class Store:
@@ -72,15 +93,42 @@ class Store:
                        (ts, actor, event, body, prev, h))
 
     def audit_verify(self) -> tuple[bool, int, int | None]:
-        """Returns (ok, rows checked, first bad seq)."""
-        prev, n = GENESIS, 0
-        for r in self.db.execute("SELECT * FROM audit ORDER BY seq"):
-            n += 1
-            h = hashlib.sha256(f"{prev}|{r['ts']!r}|{r['actor']}|{r['event']}|{r['detail']}".encode()).hexdigest()
-            if r["prev"] != prev or r["hash"] != h:
-                return False, n, r["seq"]
-            prev = r["hash"]
-        return True, n, None
+        """Returns (ok, rows checked, first bad seq). See audit_check() for the reason."""
+        r = self.audit_check()
+        return r["ok"], r["entries"], r["first_bad"]
+
+    def audit_check(self) -> dict:
+        """Recompute the chain. Detects edited, deleted (inside the chain), reordered and substituted rows,
+        wrong links and gaps in the sequence. It cannot detect removal of the last rows or a complete
+        rebuild of the chain: compare with an exported anchor for that (verify_against())."""
+        with self._lock:
+            rows = [dict(r) for r in self.db.execute("SELECT * FROM audit ORDER BY seq")]
+        return check_chain(rows)
+
+    def audit_export(self) -> dict:
+        """All audit rows plus the head (last seq and hash). Keep a copy on another machine as an anchor."""
+        with self._lock:
+            rows = [dict(r) for r in self.db.execute("SELECT * FROM audit ORDER BY seq")]
+        head = {"seq": rows[-1]["seq"], "hash": rows[-1]["hash"]} if rows else {"seq": 0, "hash": GENESIS}
+        return {"format": EXPORT_FORMAT, "exported_at": time.time(), "count": len(rows), "head": head, "rows": rows}
+
+    def verify_against(self, anchor: dict) -> dict:
+        """Compare the local log with an earlier export. Every exported row must still exist unchanged."""
+        own = check_chain(anchor.get("rows", []))
+        if anchor.get("format") != EXPORT_FORMAT or not own["ok"] or own["entries"] != anchor.get("count") or (
+                anchor["rows"] and anchor["head"] != {"seq": anchor["rows"][-1]["seq"], "hash": anchor["rows"][-1]["hash"]}):
+            return {"ok": False, "reason": "the anchor file itself is damaged or not an A.E.G.I.S. export"}
+        local = self.audit_check()
+        if not local["ok"]:
+            return {"ok": False, "reason": f"local chain broken: {local['reason']}", "first_bad": local["first_bad"]}
+        with self._lock:
+            have = {r["seq"]: r["hash"] for r in self.db.execute("SELECT seq, hash FROM audit")}
+        for r in anchor["rows"]:
+            if have.get(r["seq"]) != r["hash"]:
+                return {"ok": False, "first_bad": r["seq"],
+                        "reason": f"row {r['seq']} of the anchor is missing or different (truncation or rewrite)"}
+        return {"ok": True, "reason": "", "anchor_head": anchor["head"], "local_entries": local["entries"],
+                "after_anchor": local["entries"] - anchor["count"]}
 
     def audit_rows(self, limit: int = 200) -> list[dict]:
         rows = self.db.execute("SELECT * FROM audit ORDER BY seq DESC LIMIT ?", (limit,))

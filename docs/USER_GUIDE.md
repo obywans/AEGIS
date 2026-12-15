@@ -92,7 +92,11 @@ sudo aegis report --lang es --simple --out informe.md
 sudo aegis report                       # technical version
 sudo aegis audit                        # last events
 sudo aegis audit --verify               # check the hash chain
+sudo aegis audit --export /root/anchor-$(date +%F).json   # anchor: copy it to another machine
+sudo aegis audit --verify --anchor anchor-2026-12-15.json  # also detects deleted last entries and a rebuilt chain
 ```
+
+The hash chain alone cannot see the removal of the last entries or a full rebuild. Keep anchors on another machine. Details: [ARCHITECTURE.md](ARCHITECTURE.md#audit-log).
 
 ## 9. Dashboard
 

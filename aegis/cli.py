@@ -141,10 +141,27 @@ def cmd_report(a, cfg, store):
 
 
 def cmd_audit(a, cfg, store):
+    if a.export:
+        data = store.audit_export()
+        with open(a.export, "x") as fh:  # never overwrite an earlier anchor
+            json.dump(data, fh)
+        store.audit(_actor(), "audit.export", {"file": a.export, "head": data["head"], "count": data["count"]})
+        print(f"exported {data['count']} entries, head seq {data['head']['seq']} hash {data['head']['hash']}\n"
+              f"Copy {a.export} to another machine. Optional signature: ssh-keygen -Y sign -n aegis-audit -f <key> {a.export}")
+        return
     if a.verify:
-        ok, n, bad = store.audit_verify()
-        print(f"audit chain {'OK' if ok else 'BROKEN at seq ' + str(bad)} ({n} entries)")
-        sys.exit(0 if ok else 2)
+        r = store.audit_check()
+        print(f"audit chain {'OK' if r['ok'] else 'BROKEN at seq ' + str(r['first_bad']) + ': ' + r['reason']} "
+              f"({r['entries']} entries)")
+        if r["ok"] and a.anchor:
+            with open(a.anchor) as fh:
+                v = store.verify_against(json.load(fh))
+            print(f"anchor {a.anchor}: " + (f"OK ({v['after_anchor']} entries after the anchor)" if v["ok"]
+                                            else f"MISMATCH: {v['reason']}"))
+            r["ok"] = v["ok"]
+        elif r["ok"]:
+            print("Note: without --anchor, removal of the last entries or a full rebuild of the chain is not detected.")
+        sys.exit(0 if r["ok"] else 2)
     for r in reversed(store.audit_rows(a.limit)):
         print(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(r['ts']))} {r['actor']:16} {r['event']:16} "
               f"{json.dumps(r['detail'], ensure_ascii=False)[:160]}")
@@ -262,6 +279,8 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_report)
     s = sub.add_parser("audit", help="show or verify the audit log")
     s.add_argument("--verify", action="store_true")
+    s.add_argument("--anchor", help="with --verify: compare with an earlier export (detects truncation and rewrite)")
+    s.add_argument("--export", help="write all entries and the head hash to a new file (anchor for later checks)")
     s.add_argument("--limit", type=int, default=50)
     s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("knowledge", help="vulnerability catalogues (network only on 'sync')")

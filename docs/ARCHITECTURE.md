@@ -76,7 +76,34 @@ Limits per action:
 
 ## Audit log
 
-Each row stores the SHA-256 of the previous row. A changed or deleted row breaks the chain. `aegis audit --verify` reports the first broken row. This shows tampering. It does not prevent it: someone with root access can rewrite the whole chain. Copy the log to another machine if you need stronger proof.
+Each row stores the SHA-256 of the previous row: `sha256(prev | ts | actor | event | detail)`. One write transaction (`BEGIN IMMEDIATE`) reads the last hash and inserts the new row, so several writers (monitor, CLI, dashboard) cannot fork the chain.
+
+`aegis audit --verify` recomputes the chain.
+
+| Attack on the local file | Detected by `--verify` | Detected by `--verify --anchor` |
+|---|---|---|
+| Change one byte, a timestamp, an actor or an event | Yes | Yes |
+| Delete a row inside the chain | Yes ("gap") | Yes |
+| Reorder rows | Yes | Yes |
+| Replace a row and give it a valid hash | Yes (next link breaks) | Yes |
+| Wrong link to the previous row | Yes | Yes |
+| Delete the last rows (truncation) | **No** | Yes |
+| Rebuild the whole chain with new hashes | **No** | Yes |
+| Delete the database | No (nothing to check) | Yes (anchor rows missing) |
+
+What the chain protects: it shows edits made without rebuilding the chain. What it does not protect: anyone who can write the database (root, or the `aegis` user of the dashboard) can rebuild the chain or delete the end. Local hash chaining alone is **not** tamper-proof storage.
+
+Stronger proof needs a copy that the attacker cannot reach:
+
+1. `aegis audit --export /path/anchor-DATE.json` writes all rows and the head hash. It never overwrites a file.
+2. Optional signature with OpenSSH (no extra software): `ssh-keygen -Y sign -n aegis-audit -f ~/.ssh/id_ed25519 anchor-DATE.json`.
+3. Copy the file (and `.sig`) to another machine or to append-only storage, for example with a daily timer.
+4. Later: `aegis audit --verify --anchor anchor-DATE.json`. Every row of the anchor must still exist unchanged. New rows after the anchor are allowed.
+5. Verify the signature: `ssh-keygen -Y verify -f allowed_signers -I aegis -n aegis-audit -s anchor-DATE.json.sig < anchor-DATE.json`.
+
+Backup and recovery: back up `/var/lib/aegis/aegis.db` with SQLite (`sqlite3 aegis.db ".backup copy.db"`), not with `cp` while the monitor writes. If `--verify` reports a break, keep the damaged file for analysis, compare it with the last anchor, and start a new log only after you record the incident.
+
+Remote append-only storage is not built into A.E.G.I.S.; steps 3-4 are the supported procedure.
 
 ## Web dashboard
 

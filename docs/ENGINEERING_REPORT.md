@@ -97,3 +97,11 @@ Fixes in this gate: partial-completion clean-up, idempotent `harden-sshd` (the m
 Not tested: a real power loss of the machine (simulated by an interrupt after the change); `nft` missing at run time; Linux kernels older than 5.3 (no pidfd).
 
 Evidence: macOS 101 passed, 3 skipped. Lab image as root: 101 passed, 4 skipped; lab test passed, including "repeated block refused".
+
+## Gate 4: audit log integrity
+
+`tests/test_audit_integrity.py` (14 tests) edits the SQLite file directly. All tampering cases in the table of docs/ARCHITECTURE.md ("Audit log") are tested: one byte, deleted row, reordering, timestamp, substitution with a valid own hash, wrong link, gap, truncation, full rebuild, damaged anchor, CLI export and verify, and the OpenSSH signature procedure (sign, verify, tamper, verify fails).
+
+Changes: `audit_check()` gives the reason and detects gaps; `aegis audit --export FILE` (never overwrites); `aegis audit --verify --anchor FILE`. Concurrency fix from Gate 1 (G1-6).
+
+Residual risk: without an off-host anchor, truncation and a full rebuild stay invisible. This is stated in the CLI output and in the documentation. Remote append-only storage is a documented procedure, not built-in code.
