@@ -19,6 +19,8 @@ Security hardening release. Each item has a test; details in docs/ENGINEERING_RE
 - Concurrent audit writers could fork the chain and cause a false "BROKEN" result.
 - An interrupted shield action left no record; actions are now recorded as `pending` first.
 - A partial (non-root) scan closed findings and could create the baseline.
+- Read-only image mounts (snap squashfs, ISO) caused one "disk almost full" finding each.
+- Reasoning models (Qwen 3.5) returned empty answers through Ollama; requests now send `think: false`.
 
 ### Added
 - `aegis audit --export` and `aegis audit --verify --anchor`.

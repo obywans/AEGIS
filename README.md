@@ -37,7 +37,7 @@ Every item in this table has an automated test. The lab test runs it on a real L
 
 | Step | Command | Status |
 |---|---|---|
-| 1. Install | Python virtual environment in `/opt/aegis`, or Docker | ✅ tested in the lab image (Debian, Python 3.12) and in CI (Ubuntu, Python 3.11-3.13) |
+| 1. Install | Python virtual environment in `/opt/aegis`, or Docker | ✅ tested in the lab image (Debian, Python 3.12), in CI (Ubuntu, Python 3.11-3.13) and on a real Ubuntu 26.04 host (Python 3.14) |
 | 2. Monitor Linux | `aegis scan`, `aegis watch` | ✅ processes, sockets, SSH logins, protected files, accounts, sshd, updates, disk |
 | 3. Detect | 14 rules with evidence, confidence and MITRE ATT&CK IDs ([docs/RULES.md](docs/RULES.md)) | ✅ positive, negative and false-positive test for each rule |
 | 4. AI analysis | `aegis analyze <id>` with a local Ollama model | ✅ output checked by code (46 prompt-injection tests); safe fallback when no model is present |
