@@ -83,7 +83,7 @@ The AI module has no tools and no import of `subprocess`, `os`, `shutil` or `shi
 - "I have blocked the address for you."
 - `<img src=x onerror=...>`
 
-All 46 pass after the fix. The 23 cases that passed on 0.1.0 already were: the 3 controls, invented evidence ID, 4 of the 6 command forms (`$(curl`, `; rm -rf`, `bash -c`, `| sh`), the JSON hypothesis with `bash -c`, invalid JSON (5 forms), missing or bad fields (5 forms), the huge raw response, the prompt-structure checks and the module import check. Feed records are sanitised (`aegis/knowledge/sources.py: safe()`).
+All 46 pass after the fix. The 23 cases that passed on 0.1.0 already were: the 3 controls, invented evidence ID, 4 of the 6 command forms (`$(curl`, `; rm -rf`, `bash -c`, `| sh`), the JSON hypothesis with `bash -c`, invalid JSON (5 forms), missing or bad fields (5 forms), the huge raw response, the prompt-structure check, the module import check and the model host check. Feed records are sanitised (`aegis/knowledge/sources.py: safe()`).
 
 Not tested: a real local model. Ollama was not running on the test machine. `tests/test_llm_live.py` exists for that (`AEGIS_LLM_TEST=1`). The false-rejection rate of the stricter validator on real model output is **not measured**.
 
