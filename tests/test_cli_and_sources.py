@@ -147,3 +147,16 @@ def test_real_linux_collector_snapshot_shape(tmp_path):
     assert "root" in {u["name"] for u in snap["users"]}
     summary, _ = engine.scan(cfg, Store(tmp_path / "x.db"), "t", snap=snap)
     assert summary["counts"]["processes"] > 0
+
+
+def test_disk_check_skips_read_only_image_mounts(monkeypatch):
+    """Real Ubuntu host: every snap is a squashfs mount at 100 %; that is not a full disk."""
+    from types import SimpleNamespace
+
+    from aegis.collectors import linux
+    parts = [SimpleNamespace(mountpoint="/", fstype="ext4"), SimpleNamespace(mountpoint="/snap/core24/1", fstype="squashfs"),
+             SimpleNamespace(mountpoint="/media/cd", fstype="iso9660")]
+    monkeypatch.setattr(linux.psutil, "disk_partitions", lambda all=False: parts)
+    monkeypatch.setattr(linux.psutil, "disk_usage", lambda m: SimpleNamespace(percent=100.0))
+    monkeypatch.setattr(linux.psutil, "cpu_percent", lambda interval=None: 1.0)
+    assert [d["mount"] for d in linux.resources()["disks"]] == ["/"]  # a full ext4 disk is still reported

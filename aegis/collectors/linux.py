@@ -226,9 +226,15 @@ def host_info() -> dict:
             "is_root": os.geteuid() == 0}
 
 
+# Read-only image file systems (snap packages, ISO images) are always 100 % full by design
+READ_ONLY_FS = frozenset({"squashfs", "iso9660", "udf", "erofs", "cramfs"})
+
+
 def resources() -> dict:
     disks = []
     for part in psutil.disk_partitions(all=False):
+        if part.fstype in READ_ONLY_FS:
+            continue
         try:
             disks.append({"mount": part.mountpoint, "percent": psutil.disk_usage(part.mountpoint).percent})
         except OSError:
