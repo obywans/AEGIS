@@ -65,7 +65,9 @@ class Store:
         # folder has the setgid bit (group 'aegis', see docs/INSTALL.md): then the group may read and write.
         shared = self.path.parent.is_dir() and bool(self.path.parent.stat().st_mode & stat.S_ISGID)
         with contextlib.suppress(FileExistsError):
-            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o660 if shared else 0o600))
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            os.fchmod(fd, 0o660 if shared else 0o600)  # exact mode: the umask (022 for root) must not remove group write
+            os.close(fd)
         self.db = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self._lock = threading.RLock()  # the web server shares one connection between threads

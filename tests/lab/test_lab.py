@@ -5,11 +5,14 @@ It creates real conditions on the container, runs the real CLI, applies and roll
 by writing them to /var/log/auth.log: no traffic leaves the container (--network none).
 """
 
+import grp
 import json
 import os
 import shutil
 import sqlite3
+import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -145,3 +148,61 @@ def test_full_defensive_cycle(tmp_path):
     after = by_rule(j("scan", "--json")["findings"])
     assert "R-FIM-001" not in after and "R-NET-001" not in after
     print("LAB-REPORT " + json.dumps(report))
+
+
+PROBE = """
+import json, os
+from aegis.config import load
+from aegis.storage import Store
+cfg = load()
+s = Store(cfg.db_path)
+out = {"queued": s.request_scan("web"), "token_len": len((cfg.data_dir / "token").read_text().strip())}
+for name, fn in (("key", lambda: open(cfg.data_dir / "private" / "shield.key")),
+                 ("private", lambda: os.listdir(cfg.data_dir / "private"))):
+    try:
+        fn()
+        out[name] = "READABLE"
+    except PermissionError:
+        out[name] = "denied"
+print(json.dumps(out))
+"""
+
+
+def test_privilege_separation_with_real_users():
+    """INSTALL.md 'Privilege separation' with a real unprivileged user, not a mocked uid."""
+    d = Path("/var/lib/aegis-ps")
+    subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "aegis"], check=False)
+    subprocess.run(["install", "-d", "-m", "2770", "-o", "root", "-g", "aegis", str(d)], check=True)
+    env = {**os.environ, "AEGIS_HOME": str(d)}
+
+    def run(*a):
+        return subprocess.run(list(a), capture_output=True, text=True, env=env, timeout=300)
+
+    assert run("aegis", "scan").returncode == 0
+    st = (d / "aegis.db").stat()
+    assert stat.S_IMODE(st.st_mode) == 0o660 and grp.getgrgid(st.st_gid).gr_name == "aegis"
+    # root creates the token first (README quick start); the dashboard user must still read it
+    assert run(sys.executable, "-c", "from aegis.api import ensure_token; from aegis.config import load; "
+               "ensure_token(load())").returncode == 0
+    assert stat.S_IMODE((d / "token").stat().st_mode) == 0o640
+    blk = run("aegis", "shield", "block-ip", "198.51.100.9", "--allow-private", "--confirm")
+    assert blk.returncode == 0, blk.stderr
+    priv = (d / "private").stat()
+    assert priv.st_mode & 0o777 == 0o700 and priv.st_uid == 0  # setgid is inherited from the parent; group has no access
+    r = run("runuser", "-u", "aegis", "--", sys.executable, "-c", PROBE)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["token_len"] >= 32 and out["key"] == "denied" and out["private"] == "denied"
+    tick = ("from aegis import cli; from aegis.config import load; from aegis.storage import Store; c = load(); "
+            "s = Store(c.db_path); cli.watch_tick(c, s, 0.0, 10**9, 10.0**6); print(s.pending_requests())")
+    assert run(sys.executable, "-c", tick).stdout.strip() == "0"  # the root monitor ran the queued scan
+    # the dashboard user cannot plant a private folder in a fresh install
+    d2 = Path("/var/lib/aegis-ps2")
+    subprocess.run(["install", "-d", "-m", "2770", "-o", "root", "-g", "aegis", str(d2)], check=True)
+    subprocess.run(["runuser", "-u", "aegis", "--", "mkdir", "-m", "0700", str(d2 / "private")], check=True)
+    env2 = {**os.environ, "AEGIS_HOME": str(d2)}
+    r2 = subprocess.run(["aegis", "shield", "block-ip", "198.51.100.10", "--allow-private", "--confirm"],
+                        capture_output=True, text=True, env=env2, timeout=120)
+    assert r2.returncode != 0 and "refusing to use it" in r2.stderr
+    act = json.loads(run("aegis", "shield", "list").stdout)[0]
+    assert run("aegis", "shield", "rollback", str(act["id"])).returncode == 0

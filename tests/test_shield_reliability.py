@@ -62,7 +62,7 @@ def test_dry_run_never_changes_anything(s, victim):
     before = victim.stat()
     res = shield.execute(s, shield.plan_quarantine(str(victim), s.path.parent), None, confirm=False, actor="t")
     assert res["dry_run"] and victim.stat() == before and s.actions() == []
-    assert not (s.path.parent / "quarantine").exists()
+    assert not (s.path.parent / "private" / "quarantine").exists()
 
 
 def test_failure_before_execution_is_refused_and_audited(s, victim, as_root):
@@ -79,7 +79,7 @@ def test_failure_during_execution_marks_failed(s, victim, as_root, monkeypatch):
     with pytest.raises(shield.ShieldError):
         shield.execute(s, plan, None, confirm=True, actor="t")
     assert [a["status"] for a in s.actions()] == ["failed"] and victim.exists()
-    assert list((s.path.parent / "quarantine").iterdir()) == []  # no partial copy left
+    assert list((s.path.parent / "private" / "quarantine").iterdir()) == []  # no partial copy left
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
@@ -91,7 +91,7 @@ def test_partial_completion_rolls_back_the_copy(s, victim, as_root):
             shield.execute(s, plan, None, confirm=True, actor="t")
     finally:
         victim.parent.chmod(0o755)
-    assert victim.exists() and list((s.path.parent / "quarantine").iterdir()) == []
+    assert victim.exists() and list((s.path.parent / "private" / "quarantine").iterdir()) == []
 
 
 def test_failure_after_execution_is_recorded_as_unverified(s, victim, as_root, monkeypatch):
@@ -119,7 +119,7 @@ def test_interrupted_machine_pending_action_can_roll_back(s, victim, as_root, mo
 
 def test_concurrent_operation_is_refused(s, victim, as_root):
     import fcntl
-    fd = os.open(s.path.parent / "shield.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(shield._private(s.path.parent) / "shield.lock", os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
     try:
         with pytest.raises(shield.ShieldError, match="another shield operation"):
@@ -191,3 +191,28 @@ def test_harden_sshd_is_idempotent(tmp_path, monkeypatch):
     with pytest.raises(shield.ShieldError, match="already"):
         shield.precheck_harden_sshd(shield.plan_harden_sshd(tmp_path / "d")["params"])
     assert conf.read_text().count("A.E.G.I.S.") == 1
+
+
+def test_private_folder_symlink_from_dashboard_user_is_refused(s, victim, as_root, tmp_path):
+    other = tmp_path / "attacker-dir"
+    other.mkdir()
+    (s.path.parent / "private").symlink_to(other)  # created by the group-writable dashboard user
+    with pytest.raises(shield.ShieldError, match="real folder"):
+        shield.execute(s, shield.plan_quarantine(str(victim), s.path.parent), None, confirm=True, actor="t")
+    assert victim.exists() and list(other.iterdir()) == []
+
+
+def test_private_folder_with_group_access_is_refused(s, victim, as_root):
+    (s.path.parent / "private").mkdir(mode=0o770)
+    os.chmod(s.path.parent / "private", 0o770)
+    with pytest.raises(shield.ShieldError, match="0700"):
+        shield.execute(s, shield.plan_quarantine(str(victim), s.path.parent), None, confirm=True, actor="t")
+
+
+def test_readable_key_is_refused(s, victim, as_root):
+    p = shield._private(s.path.parent) / "shield.key"
+    p.write_text("known-by-attacker")
+    p.chmod(0o644)
+    with pytest.raises(shield.ShieldError, match="shield.key"):
+        shield.execute(s, shield.plan_quarantine(str(victim), s.path.parent), None, confirm=True, actor="t")
+    assert victim.exists()

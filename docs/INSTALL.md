@@ -42,7 +42,7 @@ sudo chgrp aegis /var/lib/aegis/aegis.db /var/lib/aegis/token
 sudo chmod 0660 /var/lib/aegis/aegis.db && sudo chmod 0640 /var/lib/aegis/token
 ```
 
-The shield key (`shield.key`), the quarantine folder and the backups stay readable by root only.
+The shield key, the lock file, the quarantine folder and the backups are in `/var/lib/aegis/private`. Root creates this folder with mode 0700. A.E.G.I.S. refuses to use it if it is a symlink, has another owner, or gives access to the group or to others.
 
 ### Start the services
 

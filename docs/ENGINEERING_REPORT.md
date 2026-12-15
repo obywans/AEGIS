@@ -22,24 +22,37 @@ Comparison of documentation with code:
 
 ## Gate 1: critical security audit
 
-Each finding has a regression test in `tests/test_security_gate1.py`. Before the fix, 12 of these tests failed on 0.1.0 (output kept in the work notes).
+Each finding has a regression test in `tests/test_security_gate1.py` (or the file named). Column "Proof on 0.1.0" says how the defect was shown on the 0.1.0 code:
+- **failing test**: the regression test failed on 0.1.0;
+- **script**: a short script on a checkout of 0.1.0 showed the effect (output below);
+- **code review**: found by reading the code; no proof of concept was run.
 
-| # | Finding | File (0.1.0) | Severity | Status |
-|---|---|---|---|---|
-| G1-1 | **Quarantine TOCTOU, root deletes a file in another folder.** `exec_quarantine` copied and deleted by path. If the user who owns the folder replaces it with a symlink between plan and execution, root deletes a file with the same name in the target folder (for example in `/etc`). | `aegis/shield.py:132-138` | High | Fixed |
-| G1-2 | **Quarantine restore writes as root into another folder.** `undo_quarantine` moved the file back by path and then ran `chmod`/`chown` by path. A folder swap before the rollback puts attacker content, with the recorded owner, in a folder of the attacker's choice (for example `/etc/ld.so.preload`). Needs the administrator to run the rollback. | `aegis/shield.py:141-146` | High | Fixed |
-| G1-3 | **Rollback trusted the database row.** Rollback used the stored parameters without checks. A process that can write the database (the dashboard, after privilege separation) could make root move and chown any file. | `aegis/shield.py:243-256` | High | Fixed (HMAC with a root-only key + validators) |
-| G1-4 | **Dashboard service ran as root.** `packaging/aegis-web.service` had no `User=`. The network-facing process had full root rights. | `packaging/aegis-web.service` | High | Fixed (user `aegis`, scan request queue) |
-| G1-5 | **API CSRF from another local port.** `POST /api/scan` accepted the session cookie and skipped the Origin check. Browsers send `SameSite=Strict` cookies to another port on 127.0.0.1. | `aegis/api.py:47-58` | Medium | Fixed |
-| G1-6 | **Audit chain forks under concurrent writers.** The last hash was read outside the insert transaction. With 4 writers, `audit --verify` reported `BROKEN at seq 151` on an untouched log (false tamper alarm). | `aegis/storage.py:38-46` | Medium | Fixed (`BEGIN IMMEDIATE`) |
-| G1-7 | **Action recorded after execution.** A crash between the change and the database insert left a change with no record and no rollback. | `aegis/shield.py:222-238` | Medium | Fixed (`pending` row first) |
-| G1-8 | **harden-sshd wrote the live file before the test** (non-atomic `write_text`) and skipped the test when `sshd` was not on PATH. A crash in that window can leave sshd without a valid configuration. Rollback overwrote later edits by the administrator. | `aegis/shield.py:193-209` | Medium | Fixed |
-| G1-9 | **suspend had no list of critical processes.** It could freeze the main sshd, systemd services or the administrator's own shell. PID reuse between check and `kill` was possible. | `aegis/shield.py:83-110` | Medium | Fixed (denylist, ancestors, kernel threads, pidfd) |
-| G1-10 | **A partial (non-root) scan closed findings and could create the baseline.** Findings it could not see became `resolved`; unreadable files produced false integrity changes later. | `aegis/storage.py:69-74`, `aegis/engine.py:12-16` | Medium | Fixed |
-| G1-11 | **Open redirect** in `/lang/{code}` (redirect to the Referer header). | `aegis/api.py:96-101` | Low | Fixed |
-| G1-12 | **Token file created, then chmod 600** (umask window). Same for the database. | `aegis/api.py:27-32`, `aegis/storage.py:31-37` | Low | Fixed (`O_EXCL`, mode 600 at creation) |
-| G1-13 | Unknown `lang_` value in the API gave HTTP 500. | `aegis/api.py` | Low | Fixed |
-| G1-14 | No lock: two shield operations could run at the same time. | `aegis/shield.py` | Low | Fixed (`shield.lock`) |
+| # | Finding | File (0.1.0) | Severity | Proof on 0.1.0 | Status |
+|---|---|---|---|---|---|
+| G1-1 | **Quarantine TOCTOU, root deletes a file in another folder.** `exec_quarantine` copied and deleted by path. If the user who owns the folder replaces it with a symlink between plan and execution, root deletes a file with the same name in the target folder (for example in `/etc`). | `aegis/shield.py:132-138` | High | failing test | Fixed |
+| G1-2 | **Quarantine restore writes as root into another folder.** `undo_quarantine` moved the file back by path, then ran `chmod`/`chown` by path. A folder swap before the rollback puts attacker content, with the recorded owner, in a folder of the attacker's choice (for example `/etc/ld.so.preload`). Needs the administrator to run the rollback. | `aegis/shield.py:141-146` | High | failing test | Fixed |
+| G1-3 | **Rollback trusted the database row.** Rollback used the stored parameters without checks. A process that can write the database could make root move and chown any file. | `aegis/shield.py:243-256` | High | failing test | Fixed (HMAC with a root-only key + validators) |
+| G1-4 | **Dashboard service ran as root.** `packaging/aegis-web.service` had no `User=`. | `packaging/aegis-web.service` | High | code review | Fixed (user `aegis`, scan request queue; tested with a real user in the lab) |
+| G1-5 | **API CSRF from another local port.** `POST /api/scan` accepted the session cookie and skipped the Origin check. Browsers send `SameSite=Strict` cookies to another port on 127.0.0.1. | `aegis/api.py:47-58` | Medium | failing test | Fixed |
+| G1-6 | **Audit chain forks under concurrent writers.** With 4 writers, `audit --verify` reported a break at seq 151 on an untouched log (false tamper alarm). | `aegis/storage.py:38-46` | Medium | failing test: `(False, 151, 151)` | Fixed (`BEGIN IMMEDIATE`) |
+| G1-7 | **Action recorded after execution.** An interrupt between the change and the database insert left a change with no record and no rollback. | `aegis/shield.py:222-238` | Medium | script: `actions recorded after interrupted change: []` | Fixed (`pending` row first) |
+| G1-8 | **harden-sshd unsafe write.** (a) With no `sshd` on PATH the new file went live untested. (b) The live file held the untested configuration during `sshd -t` (non-atomic write). (c) Rollback overwrote later admin edits. | `aegis/shield.py:193-209` | Medium | (a) script: `live file changed untested: PermitRootLogin no`; (b) code review; (c) failing test | Fixed |
+| G1-9 | **suspend had no list of critical processes.** It could freeze the main sshd, systemd services or the administrator's own shell. PID reuse between check and `kill` was possible. | `aegis/shield.py:83-110` | Medium | failing test (own parent process accepted) | Fixed (denylist, ancestors, kernel threads, pidfd) |
+| G1-10 | **A partial (non-root) scan closed findings and could create the baseline.** | `aegis/storage.py:69-74`, `aegis/engine.py:12-16` | Medium | failing test | Fixed |
+| G1-11 | **Open redirect** in `/lang/{code}` (redirect to the Referer header). | `aegis/api.py:96-101` | Low | failing test | Fixed |
+| G1-12 | **Token file created, then chmod 600** (umask window). Same for the database. | `aegis/api.py:27-32`, `aegis/storage.py:31-37` | Low | code review | Fixed (`O_EXCL` + `fchmod` on the new file) |
+| G1-13 | No lock: two shield operations could run at the same time. | `aegis/shield.py` | Low | code review | Fixed (`shield.lock`) |
+
+Defects found in this work's own changes, before release:
+
+| # | Finding | How found | Status |
+|---|---|---|---|
+| G1-14 | **Root-only files in a folder that the dashboard user can write.** The shared install (folder 2770, group `aegis`) let the dashboard user create `shield.key` (and so know the signing key), a `quarantine` symlink, or a held `shield.lock`. | Review of the Gate 1 design | Fixed: key, lock, quarantine and backups are in `private/`, which must be a real folder owned by root with no group or other access; the key file is checked the same way. Tests: symlinked folder, group-accessible folder, readable key (macOS) and a folder planted by the real `aegis` user (lab). |
+| G1-15 | **umask removed group write from the shared database** (mode 0640 instead of 0660), so the packaged dashboard could not write. The token had the same risk. | Lab test with a real `aegis` user | Fixed (`fchmod` to the exact mode) |
+
+Hardening without a confirmed defect: an unknown `lang_` value is replaced by `en` (0.1.0 already returned HTTP 200).
+
+Per-test results of `tests/test_security_gate1.py` on 0.1.0 (macOS, before the fix): failed: concurrent audit writers, interrupted action (failed at a test set-up error, see G1-7 script), quarantine parent swap, quarantine changed file, quarantine restore swap, quarantine own data, rollback revalidation, harden-sshd admin edits, suspend own ancestors, API cookie from other port, open redirect, non-root scan resolution. Passed: harden-sshd without binary (the macOS `sshd` was on PATH), rejected config (the macOS `sshd` rejected it for missing host keys), unknown guide language, token file mode. Skipped: kernel threads (Linux only).
 
 Not confirmed as vulnerabilities (checked):
 - Command injection: shield and collectors pass argument lists to `subprocess`; no shell. Guide commands quote values with `shlex.quote` and validate IP addresses (existing test).
@@ -47,6 +60,7 @@ Not confirmed as vulnerabilities (checked):
 - SQL injection: all queries use parameters; the one f-string column name is allowlisted.
 
 Residual risks after Gate 1:
+- A local process can queue a scan every 30 seconds through the dashboard (each scan runs `apt-get -s`). The login limit is global, so a local process that knows the address can lock the administrator out of the login page for one minute at a time.
 - The `aegis` user can write the database. It can change findings, analyses and audit rows, and rebuild the audit chain. Mitigation: audit export with an off-host anchor (Gate 4).
 - The nftables block is not persistent after a reboot (documented in the plan text).
 - Rollback of actions recorded by 0.1.0 is refused (no signature). The manual undo commands are printed.
@@ -69,7 +83,7 @@ The AI module has no tools and no import of `subprocess`, `os`, `shutil` or `shi
 - "I have blocked the address for you."
 - `<img src=x onerror=...>`
 
-All 46 pass after the fix. Feed records are sanitised (`aegis/knowledge/sources.py: safe()`).
+All 46 pass after the fix. The 23 cases that passed on 0.1.0 already were: the 3 controls, invented evidence ID, 4 of the 6 command forms (`$(curl`, `; rm -rf`, `bash -c`, `| sh`), the JSON hypothesis with `bash -c`, invalid JSON (5 forms), missing or bad fields (5 forms), the huge raw response, the prompt-structure checks and the module import check. Feed records are sanitised (`aegis/knowledge/sources.py: safe()`).
 
 Not tested: a real local model. Ollama was not running on the test machine. `tests/test_llm_live.py` exists for that (`AEGIS_LLM_TEST=1`). The false-rejection rate of the stricter validator on real model output is **not measured**.
 
@@ -123,7 +137,7 @@ Evidence: macOS 126 passed, 3 skipped; lab image as root 126 passed, 4 skipped; 
 
 ## Gate 6: dashboard security
 
-Fixed in Gate 1: CSRF from another local port (G1-5), open redirect (G1-11), token file race (G1-12), bad language value (G1-13), root service (G1-4).
+Fixed in Gate 1: CSRF from another local port (G1-5), open redirect (G1-11), token file race (G1-12), root service (G1-4), shared-folder trust (G1-14, G1-15).
 
 Fixed in this gate:
 
@@ -180,9 +194,10 @@ Quality gates (final run):
 
 | Check | Result |
 |---|---|
-| pytest, macOS, Python 3.12 | 187 passed, 4 skipped (Linux-only or root-only cases) |
-| pytest, lab image as root (Debian, Python 3.12) | 188 passed, 4 skipped |
-| Lab end-to-end test (real nftables, SIGSTOP, quarantine, sshd, verify, rollback, audit tamper) | passed |
+| pytest, macOS, Python 3.12 | 191 passed, 4 skipped (Linux-only or root-only cases) |
+| pytest, macOS, Python 3.11 | 191 passed, 4 skipped |
+| pytest, lab image as root (Debian, Python 3.12) | 193 passed, 4 skipped |
+| Lab end-to-end tests (real nftables, SIGSTOP, quarantine, sshd, verify, rollback, audit tamper; privilege separation with a real `aegis` user) | 2 passed |
 | Coverage of `aegis/` | 84 % on macOS, 89 % in the lab image (CI fails under 80 %) |
 | Ruff (rules E, F, W, B, S, I) | no errors; no new suppressions except one documented `BLE001` (the monitor loop must survive any error) |
 | mypy (non-strict) | no errors in 17 files |
@@ -191,13 +206,13 @@ Quality gates (final run):
 | Runtime Docker image | builds; `aegis --version` prints 0.2.0 |
 | Secret scan of the diff | no keys, tokens or personal data found |
 
-Not run in this work: the GitHub Actions matrix for Python 3.11 and 3.13 (it runs on the pull request); a real Ollama model; a real Debian 13 or Ubuntu host outside containers.
+Not run in this work: the GitHub Actions matrix for Python 3.13 (it runs on the pull request); a real Ollama model; a real Debian 13 or Ubuntu host outside containers.
 
 ## Summary of status
 
 | Area | Status |
 |---|---|
-| Gate 1 security defects G1-1 to G1-14 | Fixed, with regression tests |
+| Gate 1 security defects G1-1 to G1-15 | Fixed, with regression tests |
 | Gate 2 AI safety | Fixed (23 of 46 adversarial cases failed before) |
 | Gate 3 shield reliability | Fixed and tested; real power loss not tested |
 | Gate 4 audit integrity | Fixed; truncation and rebuild need an off-host anchor (documented) |

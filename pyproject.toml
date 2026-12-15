@@ -38,7 +38,8 @@ select = ["E", "F", "W", "B", "S", "I"]
 ignore = ["S603", "S607", "S404", "S108"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S104", "S105", "S106"]
+# S103: some tests create insecure permissions on purpose to prove that A.E.G.I.S. refuses them
+"tests/*" = ["S101", "S103", "S104", "S105", "S106"]
 # fixed https URLs (knowledge) and a host checked against the local-only rule (intelligence)
 "aegis/knowledge/sources.py" = ["S310"]
 "aegis/intelligence.py" = ["S310"]

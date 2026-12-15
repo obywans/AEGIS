@@ -209,11 +209,15 @@ def cmd_scan_file(a, cfg, store):
     sys.exit(0 if verdict == "clean" else 1)
 
 
+REQUEST_GAP = 30.0
+
+
 def watch_tick(cfg, store, last: float, interval: int, now: float) -> float:
     """One monitor step: scan when the interval passed or the dashboard queued a request. Returns the last scan time."""
+    due = now - last >= interval
+    if not due and (now - last < REQUEST_GAP or not store.pending_requests()):
+        return last  # dashboard requests run at most once every REQUEST_GAP seconds
     reqs = store.take_requests()
-    if not reqs and now - last < interval:
-        return last
     summary, _ = engine.scan(cfg, store, "watch")
     if reqs:
         store.audit("watch", "scan.request.done", {"requests": [r["id"] for r in reqs]})

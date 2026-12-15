@@ -72,7 +72,7 @@ Try it without risk in the isolated lab:
                  SHIELD (root CLI only, dry run first, undo, verify)
 ```
 
-The dashboard runs as an unprivileged user and cannot apply defences. The AI module has no tools and cannot run commands. Log text can contain an attacker's instructions, so the module treats it as data. It checks every answer from the model. If an answer cites evidence that does not exist or contains a command, A.E.G.I.S. rejects it. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The packaged dashboard service runs as an unprivileged user and cannot apply defences. The AI module has no tools and cannot run commands. Log text can contain an attacker's instructions, so the module treats it as data. It checks every answer from the model. If an answer cites evidence that does not exist or contains a command, A.E.G.I.S. rejects it. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentation
 

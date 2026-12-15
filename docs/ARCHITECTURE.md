@@ -116,7 +116,7 @@ Remote append-only storage is not built into A.E.G.I.S.; steps 3-4 are the suppo
 - No route starts a defensive action (a test lists every write route).
 - Jinja2 autoescaping. All evidence text is shown as text.
 - `packaging/aegis-web.service` runs as the user `aegis`, not root. The scan button queues a request in the `requests` table. The root monitor (`aegis watch`) runs only the allowlisted operation `scan`. See docs/INSTALL.md.
-- Trust boundary: the `aegis` user can write the database. It can therefore change findings, analyses and audit rows (the audit chain shows edits, but a writer can rebuild the chain; see "Audit log"). It cannot make root run a rollback, because each action carries an HMAC from a key that only root can read.
+- Trust boundary: the `aegis` user can write the database. It can therefore change findings, analyses and audit rows (the audit chain shows edits, but a writer can rebuild the chain; see "Audit log"). It cannot make root run a rollback, because each action carries an HMAC from a key that only root can read. The key, the lock, the quarantine and the backups are in `private/` (root, 0700); A.E.G.I.S. refuses that folder when it is a symlink, has another owner or gives group or other access, so files planted by the dashboard user are never trusted.
 
 ## Extending
 

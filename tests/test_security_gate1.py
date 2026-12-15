@@ -202,6 +202,12 @@ def test_token_file_is_private(cfg):
     assert len(tok) >= 32 and stat.S_IMODE((cfg.data_dir / "token").stat().st_mode) == 0o600
 
 
+def test_token_readable_by_group_in_shared_install(cfg):
+    os.chmod(cfg.data_dir, 0o2770)
+    api.ensure_token(cfg)
+    assert stat.S_IMODE((cfg.data_dir / "token").stat().st_mode) == 0o640
+
+
 # ---------- partial (non-root) scan must not close findings it cannot see ----------
 def test_non_root_scan_does_not_resolve_findings(cfg, store):
     snap = snapshot(empty_passwords=["guest"])
@@ -221,7 +227,8 @@ def test_unprivileged_dashboard_only_queues_a_scan_for_the_root_monitor(cfg, sto
     assert r.json()["queued"] and store.pending_requests() == 2 and store.scans() == []
     real = engine.scan
     monkeypatch.setattr(cli.engine, "scan", lambda cfg, store, actor: real(cfg, store, actor, snap=snapshot()))
-    cli.watch_tick(cfg, store, last=100.0, interval=300, now=101.0)  # interval not reached: runs because of requests
+    assert cli.watch_tick(cfg, store, last=100.0, interval=300, now=110.0) == 100.0  # rate limit: not yet
+    cli.watch_tick(cfg, store, last=100.0, interval=300, now=131.0)  # interval not reached: runs because of requests
     assert store.pending_requests() == 0 and len(store.scans()) == 1
     assert store.audit_rows(1)[0]["event"] == "scan.request.done"
 

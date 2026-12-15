@@ -12,6 +12,7 @@ import contextlib
 import hmac
 import os
 import secrets
+import stat
 import time
 from importlib import resources
 from pathlib import Path
@@ -34,8 +35,11 @@ LOGIN_WINDOW, LOGIN_MAX_FAILS = 60.0, 10
 
 def ensure_token(cfg) -> str:
     p = cfg.data_dir / "token"
+    # Shared install (setgid data folder, group 'aegis'): the unprivileged dashboard must read the token
+    shared = bool(os.stat(cfg.data_dir).st_mode & stat.S_ISGID)
     with contextlib.suppress(FileExistsError):  # created private in one step: no umask window
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.fchmod(fd, 0o640 if shared else 0o600)  # exact mode, whatever the umask
         with os.fdopen(fd, "w") as fh:
             fh.write(secrets.token_urlsafe(32))
     return p.read_text().strip()

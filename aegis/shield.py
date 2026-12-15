@@ -66,10 +66,32 @@ def _sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def _private(data_dir: Path) -> Path:
+    """Folder for the key, lock, quarantine and backups. The data folder can be writable by the group 'aegis'
+    (dashboard), so these files live one level down, in a folder that only the current user (root) owns and
+    opens. A symlink, another owner or group/other access is refused: never trust what the dashboard created."""
+    p = Path(os.path.realpath(data_dir)) / "private"
+    os.makedirs(p.parent, mode=0o700, exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(p, 0o700)
+    st = os.lstat(p)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        raise ShieldError(f"{p} must be a real folder owned by this user with mode 0700; refusing to use it")
+    return p
+
+
+def _check_private_fd(fd: int, what: str) -> None:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        os.close(fd)
+        raise ShieldError(f"{what} must be a regular file owned by this user with mode 0600; refusing to use it")
+
+
 @contextlib.contextmanager
 def _lock(data_dir: Path):
     """One shield operation at a time (watch, CLI and a second admin cannot interleave)."""
-    fd = os.open(data_dir / "shield.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fd = os.open(_private(data_dir) / "shield.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    _check_private_fd(fd, "shield.lock")
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -83,7 +105,7 @@ def _lock(data_dir: Path):
 def _key(data_dir: Path) -> bytes:
     """Root-only key that signs each stored action, so a row written into the database by another
     process (for example the unprivileged dashboard) cannot be rolled back as root."""
-    p = data_dir / "shield.key"
+    p = _private(data_dir) / "shield.key"
     try:
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as fh:
@@ -91,6 +113,7 @@ def _key(data_dir: Path) -> bytes:
     except FileExistsError:
         pass
     fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+    _check_private_fd(fd, "shield.key")
     with os.fdopen(fd) as fh:
         return fh.read().strip().encode()
 
@@ -276,7 +299,7 @@ def plan_quarantine(path: str, data_dir: Path) -> dict:
             os.close(fd)
     finally:
         os.close(dfd)
-    dest = Path(os.path.realpath(data_dir)) / "quarantine" / f"{digest}.{time.time_ns()}.bin"
+    dest = Path(os.path.realpath(data_dir)) / "private" / "quarantine" / f"{digest}.{time.time_ns()}.bin"
     params = {"path": real, "parent": parent, "name": src.name, "parent_dev": pst.st_dev, "parent_ino": pst.st_ino,
               "dev": st.st_dev, "ino": st.st_ino, "sha256": digest, "dest": str(dest),
               "mode": st.st_mode & 0o777, "uid": st.st_uid, "gid": st.st_gid}
@@ -293,7 +316,7 @@ def validate_quarantine(p: dict, data_dir: Path) -> None:
         raise ShieldError("invalid quarantine path")
     _check_target(p["path"], data_dir)
     dest = Path(p["dest"])
-    if dest.parent != Path(os.path.realpath(data_dir)) / "quarantine" or not dest.name.startswith(p["sha256"] + "."):
+    if dest.parent != _private(data_dir) / "quarantine" or not dest.name.startswith(p["sha256"] + "."):
         raise ShieldError("quarantine copy is outside the A.E.G.I.S. quarantine folder")
     if not re.fullmatch(r"[0-9a-f]{64}", p["sha256"]) or p["mode"] & ~0o777:
         raise ShieldError("invalid quarantine parameters")
@@ -314,7 +337,8 @@ def precheck_quarantine(p: dict) -> None:
 
 def exec_quarantine(p: dict) -> None:
     dest = Path(p["dest"])
-    dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private(dest.parent.parent.parent)  # the 'private' folder must be safe before anything is written into it
+    dest.parent.mkdir(exist_ok=True, mode=0o700)
     dfd = _open_parent(p)
     try:
         try:
@@ -401,7 +425,7 @@ def plan_harden_sshd(data_dir: Path) -> dict:
     if not SSHD.is_file():
         raise ShieldError(f"{SSHD} not found")
     text = SSHD.read_bytes()
-    backup = Path(os.path.realpath(data_dir)) / "backups" / f"sshd_config.{time.time_ns()}"
+    backup = Path(os.path.realpath(data_dir)) / "private" / "backups" / f"sshd_config.{time.time_ns()}"
     return {"kind": "harden-sshd",
             "params": {"file": str(SSHD), "backup": str(backup), "sha256_before": _sha256_bytes(text),
                        "sha256_after": _sha256_bytes(_hardened(text.decode()).encode())},
@@ -412,7 +436,7 @@ def plan_harden_sshd(data_dir: Path) -> dict:
 
 
 def validate_harden_sshd(p: dict, data_dir: Path) -> None:
-    if p["file"] != str(SSHD) or Path(p["backup"]).parent != Path(os.path.realpath(data_dir)) / "backups":
+    if p["file"] != str(SSHD) or Path(p["backup"]).parent != _private(data_dir) / "backups":
         raise ShieldError("invalid harden-sshd parameters")
 
 
@@ -469,7 +493,8 @@ def exec_harden_sshd(p: dict) -> str:
     src = Path(p["file"])
     text = src.read_bytes()
     backup = Path(p["backup"])
-    backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private(backup.parent.parent.parent)
+    backup.parent.mkdir(exist_ok=True, mode=0o700)
     fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         os.write(fd, text)
