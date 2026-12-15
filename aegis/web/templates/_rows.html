@@ -1,0 +1,5 @@
+{% set rows = rows if rows is defined else top %}
+{% if rows %}<table class="rows"><tr><th>{{ t.severity }}</th><th></th><th>{{ t.classification }}</th><th>{{ t.confidence }}</th><th>{{ t.status_col }}</th></tr>
+{% for f in rows %}<tr><td><span class="sev {{ f.severity }}">{{ t.sev[f.severity] }}</span></td><td><a href="/finding/{{ f.id }}">{{ f.title }}</a></td>
+<td>{{ t.cls[f.classification] }}</td><td>{{ (f.confidence*100)|round|int }}%</td><td>{{ t.st[f.status] }}</td></tr>{% endfor %}</table>
+{% else %}<p>{{ t.none }}</p>{% endif %}

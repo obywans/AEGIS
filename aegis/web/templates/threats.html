@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<section class="card"><h1>{{ t.threats }}</h1><p class="muted">{{ t.not_attack }}</p>
+<p><a href="/threats?all={{ 0 if show_all else 1 }}">{{ '⟵ ' + t.open if show_all else 'all / todos' }}</a></p>
+{% include "_rows.html" with context %}</section>
+{% endblock %}

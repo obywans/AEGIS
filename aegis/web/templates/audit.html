@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<section class="card"><h1>{{ t.audit }}</h1>
+<p class="status-line {{ 'good' if ok else 'bad' }}">{{ t.chain_ok if ok else t.chain_bad }} ({{ n }}){% if bad %} · seq {{ bad }}{% endif %}</p>
+<table><tr><th>#</th><th>time</th><th>actor</th><th>event</th><th>detail</th></tr>
+{% for r in rows %}<tr><td>{{ r.seq }}</td><td>{{ r.ts|dt }}</td><td>{{ r.actor }}</td><td>{{ r.event }}</td><td><code>{{ (r.detail|tojson)[:200] }}</code></td></tr>{% endfor %}
+</table></section>
+{% endblock %}

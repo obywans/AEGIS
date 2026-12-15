@@ -1,0 +1,16 @@
+# A.E.G.I.S. dashboard on 127.0.0.1:8742. Use an SSH tunnel or a TLS reverse proxy for remote access.
+[Unit]
+Description=A.E.G.I.S. dashboard
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/aegis serve --host 127.0.0.1 --port 8742
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aegis
+ProtectHome=read-only
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

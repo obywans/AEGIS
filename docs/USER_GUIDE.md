@@ -1,0 +1,115 @@
+# User guide
+
+## 1. First scan
+
+```sh
+sudo aegis scan
+```
+
+The first scan records the approved state (baseline). Changes to protected files and new listening ports appear from the second scan.
+
+## 2. Read the findings
+
+```sh
+sudo aegis findings          # open findings
+sudo aegis show <id>         # full evidence
+```
+
+Each finding has:
+- **Severity**: info, low, medium, high, critical.
+- **Confidence**: how sure the rule is, from 0 to 100%.
+- **Type**: anomaly (unusual), suspicious (matches an attack pattern), misconfiguration, vulnerability, integrity (a protected file changed).
+
+A finding is not a confirmed attack. You decide that from the evidence.
+
+## 3. Get an explanation
+
+```sh
+sudo aegis analyze <id> --lang es
+```
+
+The output shows `"source": "llm:<model>"` when a local model wrote it, or `"source": "rules"` when it comes from the knowledge base. Hypotheses are guesses, not facts.
+
+## 4. Follow the guide
+
+```sh
+sudo aegis guide <id> --lang es
+```
+
+The guide has 10 sections: description, evidence, plain explanation, severity and confidence, consequences, steps, system, risks, recovery and final check. Read the risk of each step before you run it.
+
+## 5. Apply a defence
+
+Each command first shows what it will do. Add `--confirm` to apply it.
+
+```sh
+sudo aegis shield block-ip 203.0.113.50 --finding <id>             # dry run
+sudo aegis shield block-ip 203.0.113.50 --finding <id> --confirm   # apply
+sudo aegis shield suspend <pid> --finding <id> --confirm           # freeze a process
+sudo aegis shield quarantine /tmp/file --finding <id> --confirm    # move a file to quarantine
+sudo aegis shield harden-sshd --finding <id> --confirm             # PermitRootLogin no
+sudo aegis shield list
+sudo aegis shield rollback <action-id>                             # undo
+```
+
+Warning: before `harden-sshd`, make sure that you can log in as a normal user with sudo.
+
+## 6. Verify
+
+```sh
+sudo aegis verify <id>
+```
+
+Results: `resolved` (the condition is gone), `mitigated` (the condition is still visible, for example old log lines, but the defence is active and checked), `open`.
+
+## 7. False positives
+
+```sh
+sudo aegis dismiss <id> --reason "backup job"
+sudo aegis baseline --accept        # approve all current file and port changes
+```
+
+## 8. Reports and audit
+
+```sh
+sudo aegis report --lang es --simple --out informe.md
+sudo aegis report                       # technical version
+sudo aegis audit                        # last events
+sudo aegis audit --verify               # check the hash chain
+```
+
+## 9. Dashboard
+
+```sh
+sudo aegis serve --show-token
+```
+
+Open http://127.0.0.1:8742 and enter the token. Use "Simple view" for plain explanations and "Expert view" for evidence and ATT&CK details. The EN/ES link changes the language.
+
+## 10. Other commands
+
+```sh
+sudo aegis watch --interval 300          # scan in a loop
+sudo aegis knowledge sync                # download the vulnerability catalogues (network)
+aegis knowledge lookup CVE-2024-3094
+sudo aegis scan-file /path/file          # ClamAV scan
+```
+
+## Rules in version 0.1
+
+| ID | Detects | ATT&CK |
+|---|---|---|
+| R-AUTH-001 | Many failed SSH logins from one address | T1110.001, T1021.004 |
+| R-AUTH-002 | Successful login after many failures | T1078, T1110 |
+| R-PROC-001 | Program running from /tmp, /var/tmp or /dev/shm | T1036 |
+| R-PROC-002 | Running program whose file was deleted | T1070.004 |
+| R-NET-001 | New listening port | T1571 |
+| R-NET-002 | Connection to an address in your indicator list | T1071 |
+| R-FIM-001 | Protected file created, changed or deleted | T1098.004, T1053.003, T1574.006, T1136.001, T1548.003, T1565.001 |
+| R-ACC-001 | Extra UID 0 account | T1136.001 |
+| R-ACC-002 | Account without a password | T1078 |
+| R-CFG-001 | sshd PermitRootLogin yes | T1021.004, T1110 |
+| R-CFG-002 | sshd PermitEmptyPasswords yes | T1078 |
+| R-CFG-003 | /etc/passwd, /etc/shadow or /etc/sudoers writable by all users | T1136.001 |
+| R-VULN-001 | Security updates not installed (apt or dnf) | T1190 |
+| R-RES-001 | Disk 90% full or more | - |

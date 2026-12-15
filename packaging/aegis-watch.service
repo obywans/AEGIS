@@ -1,0 +1,18 @@
+# A.E.G.I.S. continuous monitoring. Needs root to read auth logs, /etc/shadow and every process.
+[Unit]
+Description=A.E.G.I.S. defensive monitoring
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/aegis watch --interval 300
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aegis
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# PrivateTmp stays off on purpose: A.E.G.I.S. must see programs that run from /tmp.
+
+[Install]
+WantedBy=multi-user.target

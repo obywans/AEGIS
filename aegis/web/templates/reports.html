@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<section class="card"><h1>{{ t.reports }}</h1>
+<p class="tabs"><a href="?simple=1" {% if simple %}aria-current="true"{% endif %}>{{ t.simple_report }}</a> · <a href="?simple=0" {% if not simple %}aria-current="true"{% endif %}>{{ t.tech_report }}</a></p>
+<pre class="report">{{ text }}</pre></section>
+{% endblock %}

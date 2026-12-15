@@ -1,0 +1,78 @@
+{
+ "_source": "MITRE ATT&CK Enterprise matrix (https://attack.mitre.org). Static mapping written 2026-12-15; check the live site for changes.",
+ "T1110": {
+  "name": "Brute Force",
+  "tactic": "Credential Access",
+  "url": "https://attack.mitre.org/techniques/T1110/"
+ },
+ "T1110.001": {
+  "name": "Brute Force: Password Guessing",
+  "tactic": "Credential Access",
+  "url": "https://attack.mitre.org/techniques/T1110/001/"
+ },
+ "T1021.004": {
+  "name": "Remote Services: SSH",
+  "tactic": "Lateral Movement",
+  "url": "https://attack.mitre.org/techniques/T1021/004/"
+ },
+ "T1078": {
+  "name": "Valid Accounts",
+  "tactic": "Defense Evasion, Persistence, Privilege Escalation, Initial Access",
+  "url": "https://attack.mitre.org/techniques/T1078/"
+ },
+ "T1036": {
+  "name": "Masquerading",
+  "tactic": "Defense Evasion",
+  "url": "https://attack.mitre.org/techniques/T1036/"
+ },
+ "T1070.004": {
+  "name": "Indicator Removal: File Deletion",
+  "tactic": "Defense Evasion",
+  "url": "https://attack.mitre.org/techniques/T1070/004/"
+ },
+ "T1571": {
+  "name": "Non-Standard Port",
+  "tactic": "Command and Control",
+  "url": "https://attack.mitre.org/techniques/T1571/"
+ },
+ "T1071": {
+  "name": "Application Layer Protocol",
+  "tactic": "Command and Control",
+  "url": "https://attack.mitre.org/techniques/T1071/"
+ },
+ "T1098.004": {
+  "name": "Account Manipulation: SSH Authorized Keys",
+  "tactic": "Persistence, Privilege Escalation",
+  "url": "https://attack.mitre.org/techniques/T1098/004/"
+ },
+ "T1053.003": {
+  "name": "Scheduled Task/Job: Cron",
+  "tactic": "Execution, Persistence, Privilege Escalation",
+  "url": "https://attack.mitre.org/techniques/T1053/003/"
+ },
+ "T1574.006": {
+  "name": "Hijack Execution Flow: Dynamic Linker Hijacking",
+  "tactic": "Persistence, Privilege Escalation, Defense Evasion",
+  "url": "https://attack.mitre.org/techniques/T1574/006/"
+ },
+ "T1136.001": {
+  "name": "Create Account: Local Account",
+  "tactic": "Persistence",
+  "url": "https://attack.mitre.org/techniques/T1136/001/"
+ },
+ "T1548.003": {
+  "name": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+  "tactic": "Privilege Escalation, Defense Evasion",
+  "url": "https://attack.mitre.org/techniques/T1548/003/"
+ },
+ "T1565.001": {
+  "name": "Data Manipulation: Stored Data Manipulation",
+  "tactic": "Impact",
+  "url": "https://attack.mitre.org/techniques/T1565/001/"
+ },
+ "T1190": {
+  "name": "Exploit Public-Facing Application",
+  "tactic": "Initial Access",
+  "url": "https://attack.mitre.org/techniques/T1190/"
+ }
+}

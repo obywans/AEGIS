@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegis-defense"
+version = "0.1.0"
+description = "A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first defensive monitoring, detection, explanation and guided response for Linux."
+readme = "README.md"
+license = "EUPL-1.2"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "jinja2>=3.1.4",
+  "psutil>=6.0",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6", "pip-audit>=2.7"]
+
+[project.scripts]
+aegis = "aegis.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aegis*"]
+
+[tool.setuptools.package-data]
+aegis = ["knowledge/*.json", "web/templates/*.html", "web/static/*"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "I"]
+ignore = ["S603", "S607", "S404", "S108"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S104", "S105", "S106"]
+# fixed https URLs (knowledge) and a host checked against the local-only rule (intelligence)
+"aegis/knowledge/sources.py" = ["S310"]
+"aegis/intelligence.py" = ["S310"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["lab: needs the isolated lab container (root, Linux, nftables)"]

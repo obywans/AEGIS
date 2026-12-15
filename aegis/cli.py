@@ -1,0 +1,281 @@
+"""Command line interface: aegis <command>. Run 'aegis -h' for help."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import shutil
+import subprocess
+import sys
+import time
+
+from . import __version__, config, engine, guide, intelligence, report, shield
+from .knowledge import sources
+from .storage import Store
+
+
+def _actor() -> str:
+    try:
+        return f"cli:{getpass.getuser()}"
+    except (KeyError, OSError):
+        return "cli"
+
+
+def _family(store) -> str:
+    return (store.get_baseline("last_host") or {}).get("host", {}).get("family", "debian")
+
+
+def _find(store, fid: str) -> dict:
+    f = store.finding(fid)
+    if f:
+        return f
+    matches = [x for x in store.findings() if x["id"].startswith(fid)]
+    if len(matches) != 1:
+        sys.exit(f"finding '{fid}' not found (or ambiguous)")
+    return matches[0]
+
+
+def _print(obj, as_json: bool) -> None:
+    print(json.dumps(obj, indent=2, ensure_ascii=False, default=str) if as_json else obj)
+
+
+def cmd_scan(a, cfg, store):
+    summary, findings = engine.scan(cfg, store, _actor())
+    if a.json:
+        return _print({"summary": summary, "findings": [f.to_dict() for f in findings]}, True)
+    print(f"A.E.G.I.S. scan of {summary['host']['hostname']} ({summary['host']['distro']}) "
+          f"in {summary['collect_seconds']}s - auth source: {summary['auth_source']}")
+    if summary["baseline_created"]:
+        print("First run: baseline created. File and port changes are detected from the next scan.")
+    if not summary["host"]["is_root"]:
+        print("Note: not running as root. Some processes, sockets and files are not visible.")
+    for f in sorted(findings, key=lambda f: ["critical", "high", "medium", "low", "info"].index(f.severity)):
+        print(f"  [{f.severity:8}] {f.id}  {f.title}  ({f.classification}, {round(f.confidence * 100)}%)")
+    print(f"{len(findings)} finding(s). New: {len(summary['new'])}. Resolved: {len(summary['resolved'])}.")
+
+
+def cmd_findings(a, cfg, store):
+    rows = store.findings(None if a.all else "open")
+    if a.json:
+        return _print(rows, True)
+    for f in rows:
+        print(f"[{f['status']:9}] [{f['severity']:8}] {f['id']}  {f['title']}")
+    if not rows:
+        print("No open findings.")
+
+
+def cmd_show(a, cfg, store):
+    _print(_find(store, a.id), True)
+
+
+def cmd_analyze(a, cfg, store):
+    f = _find(store, a.id)
+    res = intelligence.analyze(f, cfg, a.lang)
+    store.save_analysis(f["id"], res)
+    store.audit(_actor(), "analyze", {"finding": f["id"], "source": res["source"], "reason": res.get("reason", "")})
+    _print(res, True)
+
+
+def cmd_guide(a, cfg, store):
+    f = _find(store, a.id)
+    g = guide.build(f, a.lang, _family(store), store.analysis(f["id"]))
+    store.audit(_actor(), "guide", {"finding": f["id"], "lang": a.lang})
+    print(json.dumps(g, indent=2, ensure_ascii=False) if a.format == "json" else guide.to_markdown(g))
+
+
+def cmd_verify(a, cfg, store):
+    _print(engine.verify(cfg, store, _find(store, a.id)["id"], _actor()), True)
+
+
+def cmd_dismiss(a, cfg, store):
+    f = _find(store, a.id)
+    store.set_status(f["id"], "dismissed")
+    store.audit(_actor(), "dismiss", {"finding": f["id"], "reason": a.reason})
+    print(f"{f['id']} dismissed")
+
+
+def cmd_baseline(a, cfg, store):
+    if not a.accept:
+        b = store.get_baseline("system")
+        return _print(b or "no baseline yet: run 'aegis scan'", True)
+    b = engine.accept_baseline(cfg, store, _actor())
+    print(f"Baseline accepted: {len(b['files'])} files, {len(b['listeners'])} listeners, uid0={b['uid0']}")
+
+
+def cmd_shield(a, cfg, store):
+    try:
+        if a.action == "list":
+            return _print(store.actions(), True)
+        if a.action == "rollback":
+            return _print(shield.rollback(store, a.target_id, _actor()), True)
+        if a.action == "block-ip":
+            plan = shield.plan_block_ip(a.ip, a.allow_private)
+        elif a.action == "suspend":
+            plan = shield.plan_suspend(a.pid)
+        elif a.action == "quarantine":
+            plan = shield.plan_quarantine(a.path, cfg.data_dir)
+        else:
+            plan = shield.plan_harden_sshd(cfg.data_dir)
+        res = shield.execute(store, plan, a.finding, a.confirm, _actor())
+    except (shield.ShieldError, ValueError) as e:
+        sys.exit(f"shield: {e}")
+    if res["dry_run"]:
+        print(f"DRY RUN - nothing changed.\nEffect: {res['effect']}\nCommands: {res['commands']}\n"
+              f"Undo: {res['rollback']['commands']}\nRun again with --confirm to apply.")
+    else:
+        _print(res, True)
+
+
+def cmd_report(a, cfg, store):
+    text = report.build(store, a.lang, a.simple)
+    store.audit(_actor(), "report", {"lang": a.lang, "simple": a.simple})
+    if a.out:
+        with open(a.out, "w") as fh:
+            fh.write(text)
+        print(f"written {a.out}")
+    else:
+        print(text)
+
+
+def cmd_audit(a, cfg, store):
+    if a.verify:
+        ok, n, bad = store.audit_verify()
+        print(f"audit chain {'OK' if ok else 'BROKEN at seq ' + str(bad)} ({n} entries)")
+        sys.exit(0 if ok else 2)
+    for r in reversed(store.audit_rows(a.limit)):
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(r['ts']))} {r['actor']:16} {r['event']:16} "
+              f"{json.dumps(r['detail'], ensure_ascii=False)[:160]}")
+
+
+def cmd_knowledge(a, cfg, store):
+    if a.op == "sync":
+        res = sources.sync(cfg.data_dir)
+        store.audit(_actor(), "knowledge.sync", {"results": [{k: r.get(k) for k in ("source", "ok", "count")}
+                                                             for r in res]})
+        return _print(res, True)
+    _print(sources.lookup(cfg.data_dir, a.ident), True)
+
+
+def cmd_scan_file(a, cfg, store):
+    tool = shutil.which("clamscan")
+    if not tool:
+        sys.exit("ClamAV (clamscan) is not installed. Install it: sudo apt-get install clamav")
+    r = subprocess.run([tool, "--no-summary", "--", a.path], capture_output=True, text=True, timeout=600)
+    verdict = {0: "clean", 1: "infected"}.get(r.returncode, "error")
+    store.audit(_actor(), "scan-file", {"path": a.path, "verdict": verdict, "output": r.stdout.strip()[:500]})
+    print(f"{verdict}: {r.stdout.strip() or r.stderr.strip()}")
+    sys.exit(0 if verdict == "clean" else 1)
+
+
+def cmd_watch(a, cfg, store):
+    print(f"Watching every {a.interval}s. Ctrl+C to stop.")
+    while True:
+        summary, findings = engine.scan(cfg, store, "watch")
+        for fid in summary["new"]:
+            f = store.finding(fid)
+            print(f"{time.strftime('%H:%M:%S')} NEW [{f['severity']}] {f['title']}", flush=True)
+        time.sleep(a.interval)
+
+
+def cmd_serve(a, cfg, store):
+    import uvicorn
+
+    from .api import create_app, ensure_token
+    tok = ensure_token(cfg)
+    print(f"Dashboard: http://{a.host}:{a.port}/  - token file: {cfg.data_dir / 'token'}")
+    if a.show_token:
+        print(f"token: {tok}")
+    uvicorn.run(create_app(cfg, store), host=a.host, port=a.port, log_level="warning")
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="aegis", description="A.E.G.I.S. - AI Defensive Intelligence for Everyone")
+    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--config", help="config file (default /etc/aegis/config.toml)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("scan", help="observe the system and detect issues")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_scan)
+    s = sub.add_parser("findings", help="list findings")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_findings)
+    for name, fn, h in (("show", cmd_show, "show one finding with evidence"),
+                        ("verify", cmd_verify, "re-check a finding and its actions")):
+        s = sub.add_parser(name, help=h)
+        s.add_argument("id")
+        s.set_defaults(fn=fn)
+    s = sub.add_parser("analyze", help="AI explanation of a finding (local model, safe fallback)")
+    s.add_argument("id")
+    s.add_argument("--lang", default="en", choices=["en", "es"])
+    s.set_defaults(fn=cmd_analyze)
+    s = sub.add_parser("guide", help="defensive guide for a finding")
+    s.add_argument("id")
+    s.add_argument("--lang", default="en", choices=["en", "es"])
+    s.add_argument("--format", default="md", choices=["md", "json"])
+    s.set_defaults(fn=cmd_guide)
+    s = sub.add_parser("dismiss", help="mark a finding as a false positive")
+    s.add_argument("id")
+    s.add_argument("--reason", default="")
+    s.set_defaults(fn=cmd_dismiss)
+    s = sub.add_parser("baseline", help="show or accept the approved system state")
+    s.add_argument("--accept", action="store_true")
+    s.set_defaults(fn=cmd_baseline)
+    s = sub.add_parser("shield", help="defensive actions (dry-run unless --confirm)")
+    ss = s.add_subparsers(dest="action", required=True)
+    for name, arg in (("block-ip", "ip"), ("suspend", "pid"), ("quarantine", "path"), ("harden-sshd", None)):
+        x = ss.add_parser(name)
+        if arg:
+            x.add_argument(arg, type=int if arg == "pid" else str)
+        x.add_argument("--finding")
+        x.add_argument("--confirm", action="store_true")
+        if name == "block-ip":
+            x.add_argument("--allow-private", action="store_true")
+    x = ss.add_parser("rollback")
+    x.add_argument("target_id", type=int)
+    ss.add_parser("list")
+    s.set_defaults(fn=cmd_shield)
+    s = sub.add_parser("report", help="security report")
+    s.add_argument("--lang", default="en", choices=["en", "es"])
+    s.add_argument("--simple", action="store_true", help="plain version for non-experts")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("audit", help="show or verify the audit log")
+    s.add_argument("--verify", action="store_true")
+    s.add_argument("--limit", type=int, default=50)
+    s.set_defaults(fn=cmd_audit)
+    s = sub.add_parser("knowledge", help="vulnerability catalogues (network only on 'sync')")
+    ks = s.add_subparsers(dest="op", required=True)
+    ks.add_parser("sync")
+    x = ks.add_parser("lookup")
+    x.add_argument("ident", help="CVE or EUVD id")
+    s.set_defaults(fn=cmd_knowledge)
+    s = sub.add_parser("scan-file", help="malware scan of a file with ClamAV")
+    s.add_argument("path")
+    s.set_defaults(fn=cmd_scan_file)
+    s = sub.add_parser("watch", help="scan in a loop")
+    s.add_argument("--interval", type=int, default=300)
+    s.set_defaults(fn=cmd_watch)
+    s = sub.add_parser("serve", help="web dashboard and API")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8742)
+    s.add_argument("--show-token", action="store_true")
+    s.set_defaults(fn=cmd_serve)
+    return p
+
+
+def main(argv=None) -> None:
+    a = parser().parse_args(argv)
+    cfg = config.load(a.config)
+    store = Store(cfg.db_path)
+    try:
+        a.fn(a, cfg, store)
+    except NotImplementedError as e:
+        sys.exit(str(e))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

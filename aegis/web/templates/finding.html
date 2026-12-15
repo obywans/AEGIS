@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block body %}
+<section class="card">
+  <p><span class="sev {{ f.severity }}">{{ t.sev[f.severity] }}</span> · {{ t.cls[f.classification] }} · {{ t.confidence }} {{ (f.confidence*100)|round|int }}% · {{ t.st[f.status] }}</p>
+  <h1>{{ f.title }}</h1>
+  <p class="tabs"><a href="?mode=basic" {% if mode=='basic' %}aria-current="true"{% endif %}>{{ t.basic }}</a> · <a href="?mode=expert" {% if mode=='expert' %}aria-current="true"{% endif %}>{{ t.expert }}</a></p>
+</section>
+<section class="card">
+  <h2>{{ t.analysis }}</h2>
+  <p class="muted">{{ t.analysis_llm if an and an.source.startswith('llm') else t.analysis_rules }}{% if an and an.reason and mode=='expert' %} - {{ an.reason }}{% endif %}</p>
+  <p class="lead">{{ g['3_simple_explanation'] }}</p>
+  {% if an and an.source.startswith('llm') %}<ul><li>{{ an.what }}</li><li>{{ an.why_suspicious }}</li><li>{{ an.possible_impact }}</li></ul>
+  {% if an.hypotheses %}<h3>{{ t.hypotheses }}</h3><ul>{% for h in an.hypotheses %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}{% endif %}
+  <form method="post" action="/finding/{{ f.id }}/analyze"><button>{{ t.run_analysis }}</button></form>
+</section>
+<section class="card">
+  <h2>{{ t.guide }}</h2>
+  <h3>5. {{ h[4] }}</h3><p>{{ g['5_consequences'] }}</p>
+  <h3>6. {{ h[5] }}</h3>
+  <ol>{% for s in g['6_steps'] %}<li><p>{{ s.text }} <span class="impact {{ s.impact }}">{{ t.impact }}: {{ t.sev[s.impact] }}</span></p>
+    {% if s.command %}<pre>{{ s.command }}</pre>{% endif %}<p class="muted">⚠ {{ s.risk }}</p></li>{% endfor %}</ol>
+  <h3>9. {{ h[8] }}</h3><p>{{ g['9_recovery'] }}</p>
+  <h3>10. {{ h[9] }}</h3><pre>{{ g['10_verification'].command }}
+{{ g['10_verification'].aegis }}</pre>
+  <p class="muted">{{ t.cli_hint }} <code>sudo aegis guide {{ f.id }} --lang {{ lang }}</code></p>
+</section>
+{% if mode == 'expert' %}
+<section class="card">
+  <h2>{{ t.evidence }}</h2>
+  <p>{{ f.rule_id }} · ATT&amp;CK: {% for a in g['4_severity_confidence'].attack %}<a href="{{ a.url }}" rel="noopener noreferrer">{{ a.id }} {{ a.name }}</a> {% endfor %}</p>
+  {% for e in f.evidence %}<details><summary><code>{{ e.id }}</code> · {{ e.source }}</summary><pre>{{ e.data | tojson(indent=1) }}</pre></details>{% endfor %}
+  <h2>{{ t.actions }}</h2>
+  {% if actions %}<ul>{% for a in actions %}<li>#{{ a.id }} {{ a.kind }} · {{ a.status }} · verified: {{ a.verified or '-' }}</li>{% endfor %}</ul>{% else %}<p>{{ t.none }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

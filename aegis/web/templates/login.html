@@ -1,0 +1,10 @@
+{% set hide_nav = true %}{% extends "base.html" %}{% block body %}
+<section class="hero"><img src="/static/banner.jpg" alt="A.E.G.I.S. - Autonomous Engine for Guarding Infrastructure &amp; Systems"></section>
+<form class="card narrow" method="post" action="/login">
+  <label for="token">{{ t.token }}</label>
+  <input id="token" name="token" type="password" autocomplete="current-password" required>
+  {% if error %}<p class="err" role="alert">✗</p>{% endif %}
+  <button type="submit">{{ t.login }}</button>
+  <p class="muted">{{ t.login_help }}</p>
+</form>
+{% endblock %}

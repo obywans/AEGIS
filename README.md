@@ -1,0 +1,91 @@
+<p align="center"><img src="docs/img/banner.jpg" alt="A.E.G.I.S. - Autonomous Engine for Guarding Infrastructure &amp; Systems" width="100%"></p>
+
+# A.E.G.I.S.
+
+**Autonomous Engine for Guarding Infrastructure & Systems. AI Defensive Intelligence for Everyone.**
+
+[![CI](https://github.com/obywans/AEGIS/actions/workflows/ci.yml/badge.svg)](https://github.com/obywans/AEGIS/actions/workflows/ci.yml)
+[![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE)
+
+**Detect. Understand. Explain. Protect. Teach.**
+
+A.E.G.I.S. is an open-source defensive tool for Linux. It watches your computer, finds suspicious activity, and explains each finding in plain language. It gives you a step-by-step guide and applies reversible defences when you ask. It then checks that the defence works. Everything runs on your machine. There is no telemetry.
+
+> Use A.E.G.I.S. only on systems that you own or that you have written permission to monitor.
+
+## What version 0.1 does
+
+Every item in this table has an automated test. The lab test runs it on a real Linux container (`lab/run_lab.sh`).
+
+| Step | Command | Status |
+|---|---|---|
+| 1. Install | Python virtual environment in `/opt/aegis`, or Docker | ✅ tested on Debian 13 and Ubuntu 24.04 |
+| 2. Monitor Linux | `aegis scan`, `aegis watch` | ✅ processes, sockets, SSH logins, protected files, accounts, sshd, updates, disk |
+| 3. Detect | 14 rules with evidence, confidence and MITRE ATT&CK IDs | ✅ |
+| 4. AI analysis | `aegis analyze <id>` with a local Ollama model | ✅ with a safe fallback when no model is present |
+| 5. Defensive guide | `aegis guide <id> --lang es` | ✅ 10 sections, English and Spanish |
+| 6. Protection | `aegis shield ...` | ✅ block an IP, freeze a process, quarantine a file, harden sshd. Dry run by default; every action can be undone |
+| 7. Verification | `aegis verify <id>` | ✅ |
+| 8. Audit log | `aegis audit --verify` | ✅ hash chain that shows tampering |
+
+Not in 0.1: Windows and macOS, several computers, Docker container checks, phishing analysis and YARA rules. See [ROADMAP.md](ROADMAP.md). The dashboard does not show anything that is not implemented.
+
+## Screenshots
+
+| Dashboard (Spanish) | Finding with guide and evidence |
+|---|---|
+| <img src="docs/img/dashboard.png" alt="A.E.G.I.S. dashboard" width="420"> | <img src="docs/img/finding.png" alt="A.E.G.I.S. finding page" width="420"> |
+
+The screenshots come from the isolated lab. The address 203.0.113.50 is a documentation address (RFC 5737).
+
+## Quick start
+
+```sh
+git clone https://github.com/obywans/AEGIS.git && cd AEGIS
+sudo apt-get install -y python3-venv     # Debian/Ubuntu (Fedora/RHEL: already present)
+sudo python3 -m venv /opt/aegis
+sudo /opt/aegis/bin/pip install .
+sudo ln -sf /opt/aegis/bin/aegis /usr/local/bin/aegis
+sudo aegis scan                       # first run: records the approved state (baseline)
+sudo aegis findings
+sudo aegis guide <finding-id> --lang es
+sudo aegis serve --show-token         # dashboard on http://127.0.0.1:8742
+```
+
+For the optional AI explanations, install [Ollama](https://ollama.com) and run `ollama pull llama3.2:3b`. If no model is available, A.E.G.I.S. uses the explanations in its knowledge base.
+
+Try it without risk in the isolated lab:
+
+```sh
+./lab/run_lab.sh
+```
+
+## How it works
+
+```
+ WATCH (collectors, read only) -> DETECT (rules) -> INTELLIGENCE (AI explains, no power)
+                                       |                      |
+                                       v                      v
+                                 STORAGE + AUDIT  <-  GUIDE (steps, risks, recovery)
+                                       ^
+                 SHIELD (root CLI only, dry run first, undo, verify)
+```
+
+The AI module has no tools and cannot run commands. Log text can contain an attacker's instructions, so the module treats it as data. It checks every answer from the model. If an answer cites evidence that does not exist or contains a command, A.E.G.I.S. rejects it. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+
+- [Installation](docs/INSTALL.md)
+- [User guide](docs/USER_GUIDE.md) · [Guía rápida en español](docs/GUIA_RAPIDA_ES.md)
+- [Architecture and security design](docs/ARCHITECTURE.md)
+- [Design decisions](docs/DECISIONS.md)
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+
+## Español
+
+A.E.G.I.S. es una herramienta defensiva de código abierto para Linux. Vigila el equipo, detecta actividad sospechosa y explica cada hallazgo con palabras sencillas. Da una guía paso a paso y aplica defensas reversibles cuando usted lo pide. Después comprueba que la defensa funciona. Todo se ejecuta en su equipo, sin telemetría. Guía: [docs/GUIA_RAPIDA_ES.md](docs/GUIA_RAPIDA_ES.md).
+
+## License
+
+[EUPL-1.2](LICENSE), the open-source licence of the European Union. The reasons are in [docs/DECISIONS.md](docs/DECISIONS.md).

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A.E.G.I.S. - {{ t.subtitle }}</title>
+<link rel="icon" href="/static/emblem.png"><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/static/emblem.png" alt="" width="40" height="40"><span><b>A.E.G.I.S.</b><small>{{ t.subtitle }}</small></span></a>
+  {% if not hide_nav %}<nav>
+    <a href="/">{{ t.dashboard }}</a><a href="/threats">{{ t.threats }}</a><a href="/reports">{{ t.reports }}</a>
+    <a href="/audit">{{ t.audit }}</a><a href="/privacy">{{ t.privacy }}</a>
+    <span class="lang"><a href="/lang/en" {% if lang=='en' %}aria-current="true"{% endif %}>EN</a> · <a href="/lang/es" {% if lang=='es' %}aria-current="true"{% endif %}>ES</a></span>
+    <a href="/logout">{{ t.logout }}</a>
+  </nav>{% endif %}
+</header>
+<main>{% block body %}{% endblock %}</main>
+<footer>A.E.G.I.S. v{{ version }} · Open source (EUPL-1.2) · local-first</footer>
+</body>
+</html>

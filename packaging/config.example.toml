@@ -1,0 +1,15 @@
+# /etc/aegis/config.toml - every key is optional.
+data_dir = "/var/lib/aegis"
+bruteforce_threshold = 5
+auth_logs = ["/var/log/auth.log", "/var/log/secure"]
+# One IP address per line. You maintain this list; A.E.G.I.S. never downloads it on its own.
+# ioc_file = "/etc/aegis/iocs.txt"
+watch_paths = ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/sudoers", "/etc/ssh/sshd_config",
+               "/etc/crontab", "/etc/ld.so.preload", "/root/.ssh/authorized_keys", "/etc/hosts"]
+
+[llm]
+enabled = true
+host = "http://127.0.0.1:11434"   # local Ollama
+model = "llama3.2:3b"
+timeout = 60
+allow_remote = false              # true = you agree that finding data goes to that host

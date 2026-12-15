@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero small"><img src="/static/banner.jpg" alt="A.E.G.I.S."></section>
+<div class="grid">
+  <section class="card status {% if not st.scanned %}unknown{% elif st.bad %}bad{% else %}good{% endif %}">
+    <h2>{{ t.status }}</h2>
+    <p class="big">{% if not st.scanned %}{{ t.unknown }}{% elif st.bad %}{{ t.warn }}{% else %}{{ t.ok }}{% endif %}</p>
+    <p>{{ t.open }}: <b>{{ st.open }}</b>{% if st.last %} · {{ t.last_scan }}: {{ st.last.ts|dt }}{% endif %}</p>
+    <form method="post" action="/scan"><button>{{ t.scan_now }}</button></form>
+  </section>
+  <section class="card">
+    <h2>{{ t.devices }}</h2>
+    {% if host.host %}<div class="device"><b>{{ host.host.hostname }}</b><br>{{ host.host.distro }} · kernel {{ host.host.kernel }}
+    <br>{{ t.cpu }} {{ host.resources.cpu_percent }}% · {{ t.mem }} {{ host.resources.mem_percent }}%</div>{% else %}<p>{{ t.none }}</p>{% endif %}
+    <p class="muted">{{ t.device_note }}</p>
+  </section>
+</div>
+<section class="card">
+  <h2>{{ t.threats }}</h2>
+  <p class="muted">{{ t.not_attack }}</p>
+  {% include "_rows.html" with context %}
+</section>
+<section class="card">
+  <h2>{{ t.history }}</h2>
+  <table><tr><th>{{ t.last_scan }}</th><th>{{ t.open }}</th><th>{{ t.new }}</th><th>{{ t.resolved }}</th></tr>
+  {% for s in scans %}<tr><td>{{ s.ts|dt }}</td><td>{% for k, v in s.open_by_severity.items() %}<span class="sev {{ k }}">{{ t.sev[k] }} {{ v }}</span> {% endfor %}</td><td>{{ s.new|length }}</td><td>{{ s.resolved|length }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}
