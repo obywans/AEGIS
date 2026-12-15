@@ -177,7 +177,10 @@ def ollama_client(cfg):
         raise PermissionError(f"LLM host {host} is not local; set llm.allow_remote = true to consent")
 
     def call(system: str, user: str) -> str:
-        body = json.dumps({"model": cfg.llm.model, "stream": False, "format": "json", "options": {"temperature": 0},
+        # think=False: reasoning models (Qwen 3.5) otherwise spend the time budget on hidden reasoning and can return
+        # empty content; older Ollama versions ignore the field
+        body = json.dumps({"model": cfg.llm.model, "stream": False, "format": "json", "think": False,
+                           "options": {"temperature": 0},
                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
         req = urllib.request.Request(cfg.llm.host.rstrip("/") + "/api/chat", data=body.encode(),
                                      headers={"Content-Type": "application/json"})

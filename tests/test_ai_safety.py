@@ -209,3 +209,30 @@ def test_15d_remote_or_odd_model_host_refused(tmp_path, f):
 def test_reason_is_recorded(cfg, f):
     res = ask(cfg, f, answer(f, explanation="I have blocked it."))
     assert res["reason"].startswith("llm output rejected")
+
+
+def test_ollama_request_disables_hidden_reasoning(monkeypatch):
+    """Real host (Ollama 0.40, qwen3.5): with reasoning on, /api/chat returned empty content and A.E.G.I.S. fell back."""
+    import io
+    import json as _json
+    from types import SimpleNamespace
+
+    from aegis import intelligence
+    seen = {}
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        seen["body"] = _json.loads(req.data)
+        seen["url"] = req.full_url
+        return Resp(_json.dumps({"message": {"content": "{}"}}).encode())
+
+    monkeypatch.setattr(intelligence.urllib.request, "urlopen", fake_urlopen)
+    cfg = SimpleNamespace(llm=SimpleNamespace(host="http://127.0.0.1:11434", model="m", timeout=5, allow_remote=False))
+    assert intelligence.ollama_client(cfg)("sys", "user") == "{}"
+    assert seen["body"]["think"] is False and seen["body"]["format"] == "json" and seen["url"].endswith("/api/chat")
