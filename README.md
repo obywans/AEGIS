@@ -13,6 +13,24 @@ A.E.G.I.S. is an open-source defensive tool for Linux. It watches your computer,
 
 > Use A.E.G.I.S. only on systems that you own or that you have written permission to monitor.
 
+## In plain words
+
+**What it does:** A security guard for a computer with Linux. It watches the computer and warns you when something looks suspicious. It explains each warning in simple words and gives you a step-by-step guide. When you ask, it blocks the danger. You can undo every action. Nothing leaves your computer.
+
+**For whom:** People who have a Linux computer or server.
+
+**Can I use it?** Only on Linux, and you must install it. Windows and macOS are not supported yet.
+
+**En palabras sencillas (español):** Un vigilante de seguridad para un ordenador con Linux. Vigila el ordenador y te avisa cuando algo parece sospechoso. Explica cada aviso con palabras sencillas y te da una guía paso a paso. Si se lo pides, bloquea el peligro. Puedes deshacer cada acción. Nada sale de tu ordenador.
+
+**Para quién:** Personas que tienen un ordenador o un servidor con Linux.
+
+**¿Puedo usarlo?** Solo en Linux, y hay que instalarlo. Todavía no funciona en Windows ni en macOS.
+
+New to these words? A short glossary (repository, open source, plugin, Docker and more) is on https://obywans.github.io/
+
+¿No conoces estas palabras? Hay un glosario corto (repositorio, código abierto, plugin, Docker y más) en https://obywans.github.io/
+
 ## What version 0.2 does
 
 Every item in this table has an automated test. The lab test runs it on a real Linux container (`lab/run_lab.sh`). Version 0.2 is a security hardening release: [docs/ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md) lists each defect found and fixed, with its test.
