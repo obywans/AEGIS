@@ -49,6 +49,8 @@ def cmd_scan(a, cfg, store):
     if summary["baseline_created"]:
         print("First run: reference state (baseline) recorded, NOT approved. It is not proof that this system is clean.\n"
               "File and port changes are detected from the next scan. Review: 'aegis baseline'.")
+    if summary.get("baseline_error"):
+        print(f"WARNING: {summary['baseline_error']}. Change-based rules are off until a person approves a new baseline.")
     if summary.get("partial"):
         print("Note: not running as root. Some processes, sockets and files are not visible. "
               "This partial scan does not close findings and does not create the baseline.")
@@ -98,11 +100,31 @@ def cmd_dismiss(a, cfg, store):
 
 
 def cmd_baseline(a, cfg, store):
-    if not a.accept:
-        b = store.get_baseline("system")
-        return _print(b or "no baseline yet: run 'aegis scan'", True)
-    b = engine.accept_baseline(cfg, store, _actor())
-    print(f"Baseline accepted: {len(b['files'])} files, {len(b['listeners'])} listeners, uid0={b['uid0']}")
+    if a.history:
+        return _print(store.baseline_history(), True)
+    if a.diff or a.accept:
+        d = engine.baseline_diff(cfg, store)
+        _print(d, True)
+        if not a.accept:
+            return
+    if a.accept:
+        try:
+            b = engine.accept_baseline(cfg, store, _actor())
+        except PermissionError as e:
+            sys.exit(f"baseline: {e}")
+        print(f"Baseline approved: {len(b['files'])} files, {len(b['listeners'])} listeners, uid0={b['uid0']}. "
+              "The changes listed above are now part of the reference state.")
+        return
+    try:
+        b = store.system_baseline()
+    except Exception as e:  # noqa: BLE001 - BaselineError: show it, do not hide it
+        sys.exit(f"baseline: {e}")
+    if b is None:
+        return _print("no baseline yet: run 'aegis scan' as root", True)
+    if not b.get("approved", True):
+        print("Baseline recorded automatically on the first scan and NOT approved. It is not proof that the system "
+              "was clean. Review 'aegis baseline --diff' and the findings, then run 'aegis baseline --accept'.")
+    _print(b, True)
 
 
 def cmd_shield(a, cfg, store):
@@ -255,8 +277,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("id")
     s.add_argument("--reason", default="")
     s.set_defaults(fn=cmd_dismiss)
-    s = sub.add_parser("baseline", help="show or accept the approved system state")
-    s.add_argument("--accept", action="store_true")
+    s = sub.add_parser("baseline", help="show, compare, approve the reference state; show its history")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--accept", action="store_true", help="approve the current state (shows the differences first)")
+    g.add_argument("--diff", action="store_true", help="differences between the current state and the baseline")
+    g.add_argument("--history", action="store_true", help="every created or approved baseline")
     s.set_defaults(fn=cmd_baseline)
     s = sub.add_parser("shield", help="defensive actions (dry-run unless --confirm)")
     ss = s.add_subparsers(dest="action", required=True)

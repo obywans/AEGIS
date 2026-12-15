@@ -130,7 +130,13 @@ def file_state(path: str) -> dict | None:
                 h = hashlib.file_digest(fh, "sha256").hexdigest()
         except OSError:
             h = "unreadable"
-    return {"sha256": h, "mode": oct(st.st_mode & 0o7777), "uid": st.st_uid, "size": st.st_size}
+    out = {"sha256": h, "mode": oct(st.st_mode & 0o7777), "uid": st.st_uid, "size": st.st_size}
+    if stat.S_ISLNK(st.st_mode):  # only for links, so states recorded by 0.1 stay comparable
+        try:
+            out["link"] = clean(os.readlink(path), 300)
+        except OSError:
+            out["link"] = "unreadable"
+    return out
 
 
 def accounts() -> tuple[list[dict], list[str]]:

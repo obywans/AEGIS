@@ -105,3 +105,18 @@ Evidence: macOS 101 passed, 3 skipped. Lab image as root: 101 passed, 4 skipped;
 Changes: `audit_check()` gives the reason and detects gaps; `aegis audit --export FILE` (never overwrites); `aegis audit --verify --anchor FILE`. Concurrency fix from Gate 1 (G1-6).
 
 Residual risk: without an off-host anchor, truncation and a full rebuild stay invisible. This is stated in the CLI output and in the documentation. Remote append-only storage is a documented procedure, not built-in code.
+
+## Gate 5: baseline management
+
+Changes:
+- The first scan records the baseline with `approved: false`. The CLI says it is not proof that the system is clean.
+- `aegis baseline --diff`, `--accept` (shows the differences first, needs root), `--history` (table `baseline_history` with actor, action and SHA-256 of each version).
+- A damaged baseline or one edited outside A.E.G.I.S. (hash differs from its history) is reported (`baseline_error`, audit `baseline.error`) and is **not** replaced automatically.
+- Symlink targets are part of the file state (`link`), only for links, so baselines from 0.1 stay comparable.
+- Unreadable files (scan without root) are not reported as changes.
+
+`tests/test_baseline.py` (13 tests): unapproved first baseline; legitimate change approved while protection stays on; permission, owner, content and deletion changes; symlink retarget; damaged JSON; edit outside A.E.G.I.S.; partial view cannot approve; unreadable file; listener and UID 0 in the diff.
+
+Limit: a file replaced by another file with the same content, mode, owner and size is not detected (the inode is not part of the state). An attacker who can write the database can edit both the baseline and its history.
+
+Evidence: macOS 126 passed, 3 skipped; lab image as root 126 passed, 4 skipped; lab test passed.

@@ -27,10 +27,15 @@ CREATE TABLE IF NOT EXISTS audit (
   seq INTEGER PRIMARY KEY, ts REAL, actor TEXT, event TEXT, detail TEXT, prev TEXT, hash TEXT);
 CREATE TABLE IF NOT EXISTS analyses (finding_id TEXT PRIMARY KEY, ts REAL, body TEXT);
 CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, ts REAL, actor TEXT, op TEXT, status TEXT);
+CREATE TABLE IF NOT EXISTS baseline_history (id INTEGER PRIMARY KEY, ts REAL, actor TEXT, action TEXT, sha256 TEXT, body TEXT);
 """
 
 GENESIS = "0" * 64
 EXPORT_FORMAT = "aegis-audit-export/1"
+
+
+class BaselineError(Exception):
+    """The stored baseline cannot be trusted (damaged, or changed outside A.E.G.I.S.)."""
 
 
 def row_hash(prev: str, r: dict) -> str:
@@ -202,6 +207,33 @@ class Store:
     def set_baseline(self, key: str, body) -> None:
         with self._tx() as db:
             db.execute("INSERT OR REPLACE INTO baseline VALUES (?,?,?)", (key, json.dumps(body), time.time()))
+
+    def set_system_baseline(self, body: dict, actor: str, action: str) -> None:
+        """Store the reference state and keep every version in baseline_history."""
+        raw = json.dumps(body, sort_keys=True)
+        with self._tx() as db:
+            db.execute("INSERT OR REPLACE INTO baseline VALUES (?,?,?)", ("system", raw, time.time()))
+            db.execute("INSERT INTO baseline_history (ts, actor, action, sha256, body) VALUES (?,?,?,?,?)",
+                       (time.time(), actor, action, hashlib.sha256(raw.encode()).hexdigest(), raw))
+
+    def system_baseline(self) -> dict | None:
+        r = self.db.execute("SELECT body FROM baseline WHERE key='system'").fetchone()
+        if not r:
+            return None
+        try:
+            body = json.loads(r["body"])
+            if not isinstance(body, dict) or not isinstance(body.get("files"), dict):
+                raise ValueError("unexpected structure")
+        except ValueError as e:
+            raise BaselineError(f"the baseline is damaged ({e}); review the system, then run 'aegis baseline --accept'") from e
+        last = self.db.execute("SELECT sha256 FROM baseline_history ORDER BY id DESC LIMIT 1").fetchone()
+        if last and last["sha256"] != hashlib.sha256(r["body"].encode()).hexdigest():
+            raise BaselineError("the baseline was changed outside A.E.G.I.S. (hash differs from its history)")
+        return body
+
+    def baseline_history(self, limit: int = 50) -> list[dict]:
+        rows = self.db.execute("SELECT id, ts, actor, action, sha256 FROM baseline_history ORDER BY id DESC LIMIT ?", (limit,))
+        return [dict(r) for r in rows]
 
     # ---- actions ----
     def add_action(self, finding_id: str | None, kind: str, params: dict, status: str, rollback: dict) -> int:

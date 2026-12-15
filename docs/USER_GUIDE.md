@@ -6,7 +6,15 @@
 sudo aegis scan
 ```
 
-The first scan records the approved state (baseline). Changes to protected files and new listening ports appear from the second scan.
+The first scan records a reference state (baseline): hashes of protected files, listening ports and UID 0 accounts. This baseline is **not approved** and is **not proof that the system is clean**: if the system was already compromised, the baseline contains the compromise. Changes to protected files and new listening ports appear from the second scan.
+
+Review it:
+
+```sh
+sudo aegis baseline            # shows the baseline and whether a person approved it
+sudo aegis findings            # check the findings of the first scan
+sudo aegis baseline --accept   # approve after your review
+```
 
 ## 2. Read the findings
 
@@ -82,8 +90,14 @@ Results: `resolved` (the condition is gone), `mitigated` (the condition is still
 
 ```sh
 sudo aegis dismiss <id> --reason "backup job"
-sudo aegis baseline --accept        # approve all current file and port changes
+sudo aegis baseline --diff          # what changed since the baseline
+sudo aegis baseline --accept        # approve all current changes (shows them first)
+sudo aegis baseline --history       # who created or approved each baseline, with its SHA-256
 ```
+
+Approve a legitimate change (for example a package update that changed `/etc/passwd`) with `baseline --accept`. Protection stays on: the next change to the same file produces a new finding. `--accept` needs root, because a partial view would hide real changes later.
+
+If the baseline is damaged or was changed outside A.E.G.I.S., `aegis scan` prints a warning, records `baseline.error` in the audit log and turns off the change-based rules. It does not replace the baseline by itself. Review the system, then run `baseline --accept`.
 
 ## 8. Reports and audit
 

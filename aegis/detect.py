@@ -34,6 +34,23 @@ def make_baseline(snap: dict) -> dict:
     }
 
 
+def baseline_diff(snap: dict, base: dict) -> dict:
+    """What changed since the reference state: input for a person who decides to approve or investigate."""
+    files = []
+    for path, now in snap["files"].items():
+        before = base["files"].get(path, "not-in-baseline")
+        if before != now:
+            change = ("new-watch-path" if before == "not-in-baseline" else "created" if before is None
+                      else "deleted" if now is None else "modified")
+            files.append({"path": path, "change": change, "before": before, "after": now})
+    cur = make_baseline(snap)
+    return {"approved": base.get("approved"), "created_at": base.get("created_at"), "files": files,
+            "listeners_added": sorted(set(cur["listeners"]) - set(base["listeners"])),
+            "listeners_removed": sorted(set(base["listeners"]) - set(cur["listeners"])),
+            "uid0_added": sorted(set(cur["uid0"]) - set(base["uid0"])),
+            "uid0_removed": sorted(set(base["uid0"]) - set(cur["uid0"]))}
+
+
 def _auth(snap, cfg):
     fails, samples, accepted = defaultdict(int), defaultdict(list), defaultdict(list)
     for e in snap["auth_events"]:
