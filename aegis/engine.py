@@ -10,18 +10,19 @@ from .collectors import collect
 
 def scan(cfg, store, actor: str = "cli", snap: dict | None = None) -> tuple[dict, list]:
     snap = snap or collect(cfg)
+    full = bool(snap["host"].get("is_root", True))  # without root some files, sockets and logs are not visible
     base = store.get_baseline("system")
-    created = base is None
-    if created:  # first run: the current state becomes the approved state (see docs/USER_GUIDE.md)
+    created = base is None and full
+    if created:  # first run: the current state becomes the reference state (see docs/USER_GUIDE.md)
         base = detect.make_baseline(snap)
         store.set_baseline("system", base)
     findings = detect.run(snap, base, cfg, detect.load_iocs(cfg.ioc_file))
-    delta = store.upsert_findings(findings, snap["collected_at"])
+    delta = store.upsert_findings(findings, snap["collected_at"], resolve=full)
     open_f = store.findings("open")
     summary = {
         "host": snap["host"], "resources": snap["resources"], "updates": snap.get("updates"),
         "auth_source": snap["auth_source"], "collect_seconds": snap.get("collect_seconds"),
-        "baseline_created": created, "detected": len(findings),
+        "baseline_created": created, "partial": not full, "detected": len(findings),
         "open_by_severity": dict(Counter(f["severity"] for f in open_f)),
         "new": delta["new"], "resolved": delta["resolved"],
         "counts": {"processes": len(snap["processes"]), "listeners": len(snap["listeners"]),
@@ -30,7 +31,7 @@ def scan(cfg, store, actor: str = "cli", snap: dict | None = None) -> tuple[dict
     store.add_scan(snap["collected_at"], summary)
     store.set_baseline("last_host", {"host": snap["host"], "resources": snap["resources"]})
     store.audit(actor, "scan", {k: summary[k] for k in ("detected", "open_by_severity", "new", "resolved",
-                                                        "baseline_created")})
+                                                        "baseline_created", "partial")})
     return summary, findings
 
 

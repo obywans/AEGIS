@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import sqlite3
+import stat
+import threading
 import time
 from pathlib import Path
 
@@ -22,6 +26,7 @@ CREATE TABLE IF NOT EXISTS baseline (key TEXT PRIMARY KEY, body TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS audit (
   seq INTEGER PRIMARY KEY, ts REAL, actor TEXT, event TEXT, detail TEXT, prev TEXT, hash TEXT);
 CREATE TABLE IF NOT EXISTS analyses (finding_id TEXT PRIMARY KEY, ts REAL, body TEXT);
+CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, ts REAL, actor TEXT, op TEXT, status TEXT);
 """
 
 GENESIS = "0" * 64
@@ -29,24 +34,42 @@ GENESIS = "0" * 64
 
 class Store:
     def __init__(self, path: Path | str):
-        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.path = Path(path)
+        # Create the file private before SQLite opens it (no umask window). In a shared install the data
+        # folder has the setgid bit (group 'aegis', see docs/INSTALL.md): then the group may read and write.
+        shared = self.path.parent.is_dir() and bool(self.path.parent.stat().st_mode & stat.S_ISGID)
+        with contextlib.suppress(FileExistsError):
+            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o660 if shared else 0o600))
+        self.db = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(SCHEMA)
-        try:
-            Path(path).chmod(0o600)
-        except OSError:
-            pass
+        self._lock = threading.RLock()  # the web server shares one connection between threads
+        with self._lock:
+            self.db.executescript(SCHEMA)
+
+    @contextlib.contextmanager
+    def _tx(self, immediate: bool = False):
+        """One write transaction. IMMEDIATE takes the database write lock before the first read."""
+        with self._lock:
+            if immediate:
+                self.db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self.db
+            except BaseException:
+                self.db.rollback()
+                raise
+            self.db.commit()
 
     # ---- audit (tamper-evident: each row hashes the previous row) ----
     def audit(self, actor: str, event: str, detail: dict) -> None:
-        row = self.db.execute("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-        prev = row["hash"] if row else GENESIS
-        ts = time.time()
         body = json.dumps(detail, sort_keys=True, default=str)
-        h = hashlib.sha256(f"{prev}|{ts!r}|{actor}|{event}|{body}".encode()).hexdigest()
-        self.db.execute("INSERT INTO audit (ts, actor, event, detail, prev, hash) VALUES (?,?,?,?,?,?)",
-                        (ts, actor, event, body, prev, h))
-        self.db.commit()
+        # read of the last hash and insert in one locked transaction: concurrent writers cannot fork the chain
+        with self._tx(immediate=True) as db:
+            row = db.execute("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+            prev = row["hash"] if row else GENESIS
+            ts = time.time()
+            h = hashlib.sha256(f"{prev}|{ts!r}|{actor}|{event}|{body}".encode()).hexdigest()
+            db.execute("INSERT INTO audit (ts, actor, event, detail, prev, hash) VALUES (?,?,?,?,?,?)",
+                       (ts, actor, event, body, prev, h))
 
     def audit_verify(self) -> tuple[bool, int, int | None]:
         """Returns (ok, rows checked, first bad seq)."""
@@ -64,8 +87,13 @@ class Store:
         return [dict(r) | {"detail": json.loads(r["detail"])} for r in rows]
 
     # ---- findings ----
-    def upsert_findings(self, findings: list[Finding], scan_ts: float) -> dict:
-        """Store current findings. Open findings not seen in this scan become 'resolved'."""
+    def upsert_findings(self, findings: list[Finding], scan_ts: float, resolve: bool = True) -> dict:
+        """Store current findings. Open findings not seen in this scan become 'resolved', but only when the
+        scan saw everything (resolve=True). A partial scan (not root) cannot prove that something went away."""
+        with self._lock:
+            return self._upsert(findings, scan_ts, resolve)
+
+    def _upsert(self, findings: list[Finding], scan_ts: float, resolve: bool) -> dict:
         seen, new = set(), []
         for f in findings:
             seen.add(f.id)
@@ -81,15 +109,15 @@ class Store:
                                 (scan_ts, body, status, f.id))
         resolved = []
         for r in self.db.execute("SELECT id FROM findings WHERE status IN ('open','mitigated')").fetchall():
-            if r["id"] not in seen:
+            if resolve and r["id"] not in seen:
                 resolved.append(r["id"])
                 self.db.execute("UPDATE findings SET status='resolved' WHERE id=?", (r["id"],))
         self.db.commit()
         return {"new": new, "resolved": resolved}
 
     def set_status(self, finding_id: str, status: str) -> None:
-        self.db.execute("UPDATE findings SET status=? WHERE id=?", (status, finding_id))
-        self.db.commit()
+        with self._tx() as db:
+            db.execute("UPDATE findings SET status=? WHERE id=?", (status, finding_id))
 
     def findings(self, status: str | None = None) -> list[dict]:
         q, args = "SELECT * FROM findings", ()
@@ -111,8 +139,8 @@ class Store:
 
     # ---- scans ----
     def add_scan(self, ts: float, summary: dict) -> None:
-        self.db.execute("INSERT INTO scans (ts, summary) VALUES (?,?)", (ts, json.dumps(summary)))
-        self.db.commit()
+        with self._tx() as db:
+            db.execute("INSERT INTO scans (ts, summary) VALUES (?,?)", (ts, json.dumps(summary)))
 
     def scans(self, limit: int = 30) -> list[dict]:
         rows = self.db.execute("SELECT * FROM scans ORDER BY ts DESC LIMIT ?", (limit,))
@@ -124,23 +152,23 @@ class Store:
         return json.loads(r["body"]) if r else None
 
     def set_baseline(self, key: str, body) -> None:
-        self.db.execute("INSERT OR REPLACE INTO baseline VALUES (?,?,?)", (key, json.dumps(body), time.time()))
-        self.db.commit()
+        with self._tx() as db:
+            db.execute("INSERT OR REPLACE INTO baseline VALUES (?,?,?)", (key, json.dumps(body), time.time()))
 
     # ---- actions ----
     def add_action(self, finding_id: str | None, kind: str, params: dict, status: str, rollback: dict) -> int:
-        cur = self.db.execute(
-            "INSERT INTO actions (ts, finding_id, kind, params, status, rollback, verified) VALUES (?,?,?,?,?,?,?)",
-            (time.time(), finding_id, kind, json.dumps(params), status, json.dumps(rollback), ""))
-        self.db.commit()
-        return cur.lastrowid
+        with self._tx() as db:
+            cur = db.execute(
+                "INSERT INTO actions (ts, finding_id, kind, params, status, rollback, verified) VALUES (?,?,?,?,?,?,?)",
+                (time.time(), finding_id, kind, json.dumps(params), status, json.dumps(rollback), ""))
+        return int(cur.lastrowid or 0)
 
     def update_action(self, action_id: int, **cols) -> None:
-        for k, v in cols.items():
-            if k not in ("status", "verified"):
-                raise ValueError(k)
-            self.db.execute(f"UPDATE actions SET {k}=? WHERE id=?", (v, action_id))  # noqa: S608 - k is whitelisted
-        self.db.commit()
+        with self._tx() as db:
+            for k, v in cols.items():
+                if k not in ("status", "verified"):
+                    raise ValueError(k)
+                db.execute(f"UPDATE actions SET {k}=? WHERE id=?", (v, action_id))  # noqa: S608 - k is whitelisted
 
     def actions(self, finding_id: str | None = None) -> list[dict]:
         q, args = "SELECT * FROM actions", ()
@@ -155,9 +183,25 @@ class Store:
 
     # ---- analyses ----
     def save_analysis(self, finding_id: str, body: dict) -> None:
-        self.db.execute("INSERT OR REPLACE INTO analyses VALUES (?,?,?)", (finding_id, time.time(), json.dumps(body)))
-        self.db.commit()
+        with self._tx() as db:
+            db.execute("INSERT OR REPLACE INTO analyses VALUES (?,?,?)", (finding_id, time.time(), json.dumps(body)))
 
     def analysis(self, finding_id: str) -> dict | None:
         r = self.db.execute("SELECT body FROM analyses WHERE finding_id=?", (finding_id,)).fetchone()
         return json.loads(r["body"]) if r else None
+
+    # ---- requests from the unprivileged dashboard to the privileged monitor (allowlist: scan) ----
+    def request_scan(self, actor: str) -> int:
+        with self._tx() as db:
+            cur = db.execute("INSERT INTO requests (ts, actor, op, status) VALUES (?,?,?,?)",
+                             (time.time(), actor, "scan", "pending"))
+        return int(cur.lastrowid or 0)
+
+    def take_requests(self) -> list[dict]:
+        with self._tx(immediate=True) as db:
+            rows = [dict(r) for r in db.execute("SELECT * FROM requests WHERE status='pending' ORDER BY id")]
+            db.execute("UPDATE requests SET status='taken' WHERE status='pending'")
+        return [r for r in rows if r["op"] == "scan"]
+
+    def pending_requests(self) -> int:
+        return int(self.db.execute("SELECT COUNT(*) FROM requests WHERE status='pending'").fetchone()[0])

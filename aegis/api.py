@@ -1,17 +1,20 @@
 """Web dashboard and JSON API (FastAPI). Binds to 127.0.0.1 by default and needs a token.
 
-The web side is read-and-explain only: it can scan and analyse, but defensive actions stay in the
-root CLI. This keeps the network-facing part without power over the system (least privilege).
+The web side is read-and-explain only. Defensive actions stay in the root CLI. When the dashboard
+does not run as root (the packaged service runs as user 'aegis'), a scan button only queues a request
+that the root monitor ('aegis watch') runs: the dashboard never gets root power (least privilege).
 """
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import os
 import secrets
 import time
 from importlib import resources
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -27,9 +30,10 @@ COOKIE = "aegis_session"
 
 def ensure_token(cfg) -> str:
     p = cfg.data_dir / "token"
-    if not p.is_file():
-        p.write_text(secrets.token_urlsafe(32))
-        p.chmod(0o600)
+    with contextlib.suppress(FileExistsError):  # created private in one step: no umask window
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(secrets.token_urlsafe(32))
     return p.read_text().strip()
 
 
@@ -40,27 +44,42 @@ def create_app(cfg, store) -> FastAPI:
     tpl = Jinja2Templates(directory=str(WEB / "templates"))  # autoescape on: evidence text is untrusted
     tpl.env.filters["dt"] = lambda ts: time.strftime("%Y-%m-%d %H:%M", time.localtime(float(ts)))
 
-    def authed(req: Request) -> bool:
-        got = req.cookies.get(COOKIE) or req.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        return bool(got) and hmac.compare_digest(got, token)
+    def bearer(req: Request) -> str:
+        h = req.headers.get("authorization", "")
+        return h[7:].strip() if h.startswith("Bearer ") else ""
+
+    def authed(req: Request, cookie_ok: bool = True) -> bool:
+        got = bearer(req) or (req.cookies.get(COOKIE, "") if cookie_ok else "")
+        return bool(got) and hmac.compare_digest(got.encode(), token.encode())
 
     @app.middleware("http")
     async def guard(req: Request, call_next):
         path = req.url.path
-        public = path in ("/login", "/healthz") or path.startswith("/static/")
-        if not public and not authed(req):
-            if path.startswith("/api/"):
-                return JSONResponse({"error": "unauthorized"}, status_code=401)
-            return RedirectResponse("/login", status_code=303)
-        if req.method == "POST" and not path.startswith("/api/") and path != "/login":
+        unsafe = req.method not in ("GET", "HEAD", "OPTIONS")
+        if unsafe:
+            # Browsers treat another port on 127.0.0.1 as "same site", so SameSite cookies alone do not stop
+            # CSRF from a local web page. Check Origin and Sec-Fetch-Site on every state-changing request.
             origin = req.headers.get("origin")
             if origin and origin.split("://", 1)[-1] != req.headers.get("host"):
                 return PlainTextResponse("bad origin", status_code=403)
+            if req.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+                return PlainTextResponse("bad origin", status_code=403)
+        public = path in ("/login", "/healthz") or path.startswith("/static/")
+        # API writes need the token in the Authorization header: a browser never adds it by itself
+        if not public and not authed(req, cookie_ok=not (unsafe and path.startswith("/api/"))):
+            if path.startswith("/api/"):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            return RedirectResponse("/login", status_code=303)
         resp = await call_next(req)
+        resp.headers["Cache-Control"] = "no-store"
         resp.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self'; style-src 'self'; frame-ancestors 'none'"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["X-Frame-Options"] = "DENY"
         return resp
+
+    def safe_lang(code: str) -> str:
+        return code if code in S else "en"
 
     def lang(req: Request) -> str:
         return req.cookies.get("lang") if req.cookies.get("lang") in S else "en"
@@ -73,7 +92,8 @@ def create_app(cfg, store) -> FastAPI:
         scans = store.scans(1)
         open_f = store.findings("open")
         bad = any(f["severity"] in ("high", "critical") for f in open_f)
-        return {"scanned": bool(scans), "bad": bad, "open": len(open_f), "last": scans[0] if scans else None}
+        return {"scanned": bool(scans), "bad": bad, "open": len(open_f), "last": scans[0] if scans else None,
+                "pending_requests": store.pending_requests()}
 
     def get_f(fid: str) -> dict:
         f = store.finding(fid)
@@ -107,7 +127,9 @@ def create_app(cfg, store) -> FastAPI:
 
     @app.get("/lang/{code}")
     def set_lang(code: str, req: Request):
-        resp = RedirectResponse(req.headers.get("referer") or "/", status_code=303)
+        ref = urlparse(req.headers.get("referer") or "")
+        same = ref.netloc in ("", req.headers.get("host")) and ref.path.startswith("/") and not ref.path.startswith("//")
+        resp = RedirectResponse(ref.path if same else "/", status_code=303)  # never redirect to another site
         if code in S:
             resp.set_cookie("lang", code, samesite="strict")
         return resp
@@ -118,10 +140,18 @@ def create_app(cfg, store) -> FastAPI:
         return page(req, "dashboard.html", st=status_info(), host=host, scans=store.scans(10),
                     top=store.findings("open")[:5])
 
+    def run_or_queue(actor: str) -> dict:
+        if os.geteuid() != 0:
+            rid = store.request_scan(actor)
+            store.audit(actor, "scan.requested", {"request": rid})
+            return {"queued": True, "request": rid, "note": "the root monitor (aegis watch) runs the scan"}
+        summary, _ = engine.scan(cfg, store, actor)
+        return {"queued": False, **summary}
+
     @app.post("/scan")
     def scan_now():
         try:
-            engine.scan(cfg, store, "web")
+            run_or_queue("web")
         except NotImplementedError as e:
             return PlainTextResponse(str(e), status_code=501)
         return RedirectResponse("/", status_code=303)
@@ -173,19 +203,18 @@ def create_app(cfg, store) -> FastAPI:
 
     @app.get("/api/findings/{fid}/guide")
     def api_guide(fid: str, lang_: str = "en"):
-        return guide.build(get_f(fid), lang_, analysis=store.analysis(fid))
+        return guide.build(get_f(fid), safe_lang(lang_), analysis=store.analysis(fid))
 
     @app.post("/api/scan")
     def api_scan():
         try:
-            summary, _ = engine.scan(cfg, store, "api")
+            return run_or_queue("api")
         except NotImplementedError as e:
             raise HTTPException(501, str(e)) from e
-        return summary
 
     @app.get("/api/report", response_class=PlainTextResponse)
     def api_report(lang_: str = "en", simple: bool = False):
-        return report.build(store, lang_, simple)
+        return report.build(store, safe_lang(lang_), simple)
 
     @app.get("/api/audit/verify")
     def api_audit_verify():

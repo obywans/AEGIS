@@ -47,9 +47,11 @@ def cmd_scan(a, cfg, store):
     print(f"A.E.G.I.S. scan of {summary['host']['hostname']} ({summary['host']['distro']}) "
           f"in {summary['collect_seconds']}s - auth source: {summary['auth_source']}")
     if summary["baseline_created"]:
-        print("First run: baseline created. File and port changes are detected from the next scan.")
-    if not summary["host"]["is_root"]:
-        print("Note: not running as root. Some processes, sockets and files are not visible.")
+        print("First run: reference state (baseline) recorded, NOT approved. It is not proof that this system is clean.\n"
+              "File and port changes are detected from the next scan. Review: 'aegis baseline'.")
+    if summary.get("partial"):
+        print("Note: not running as root. Some processes, sockets and files are not visible. "
+              "This partial scan does not close findings and does not create the baseline.")
     for f in sorted(findings, key=lambda f: ["critical", "high", "medium", "low", "info"].index(f.severity)):
         print(f"  [{f.severity:8}] {f.id}  {f.title}  ({f.classification}, {round(f.confidence * 100)}%)")
     print(f"{len(findings)} finding(s). New: {len(summary['new'])}. Resolved: {len(summary['resolved'])}.")
@@ -168,14 +170,31 @@ def cmd_scan_file(a, cfg, store):
     sys.exit(0 if verdict == "clean" else 1)
 
 
+def watch_tick(cfg, store, last: float, interval: int, now: float) -> float:
+    """One monitor step: scan when the interval passed or the dashboard queued a request. Returns the last scan time."""
+    reqs = store.take_requests()
+    if not reqs and now - last < interval:
+        return last
+    summary, _ = engine.scan(cfg, store, "watch")
+    if reqs:
+        store.audit("watch", "scan.request.done", {"requests": [r["id"] for r in reqs]})
+    for fid in summary["new"]:
+        f = store.finding(fid)
+        print(f"{time.strftime('%H:%M:%S')} NEW [{f['severity']}] {f['title']}", flush=True)
+    return now
+
+
 def cmd_watch(a, cfg, store):
-    print(f"Watching every {a.interval}s. Ctrl+C to stop.")
+    print(f"Watching every {a.interval}s (dashboard requests every 5s). Ctrl+C to stop.")
+    last = 0.0
     while True:
-        summary, findings = engine.scan(cfg, store, "watch")
-        for fid in summary["new"]:
-            f = store.finding(fid)
-            print(f"{time.strftime('%H:%M:%S')} NEW [{f['severity']}] {f['title']}", flush=True)
-        time.sleep(a.interval)
+        try:
+            last = watch_tick(cfg, store, last, a.interval, time.time())
+        except Exception as e:  # noqa: BLE001 - the monitor must report the error and keep running
+            store.audit("watch", "watch.error", {"error": f"{type(e).__name__}: {str(e)[:300]}"})
+            print(f"{time.strftime('%H:%M:%S')} ERROR {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            last = time.time()
+        time.sleep(5)
 
 
 def cmd_serve(a, cfg, store):

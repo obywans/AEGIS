@@ -12,7 +12,7 @@
 | KNOWLEDGE | `aegis/knowledge/` | ATT&CK mapping; vulnerability catalogues on request | No |
 | REPORT | `aegis/report.py` | Technical and simple reports | No |
 | STORAGE | `aegis/storage.py` | SQLite: findings, scans, actions, baseline, audit | Own database only |
-| API / UI | `aegis/api.py`, `aegis/web/` | Dashboard and JSON API on 127.0.0.1 | Can start a scan; cannot run defences |
+| API / UI | `aegis/api.py`, `aegis/web/` | Dashboard and JSON API on 127.0.0.1 | No. As a non-root user it only queues a scan request; it cannot run defences |
 
 The modules for observation, analysis, recommendation and execution are separate. Only SHIELD changes the system. Only a person can start SHIELD, through the root command line.
 
@@ -40,12 +40,26 @@ Values in guides come from the observed system: IP addresses, paths and user nam
 
 ## SHIELD rules
 
-- Dry run by default. `--confirm` applies the action.
-- Root only.
-- Each action stores the data to undo it: `aegis shield rollback <id>`.
-- Each action is checked right after it runs and again with `aegis verify`.
-- Limits: no blocks on loopback, unspecified or multicast addresses. Private addresses need `--allow-private`. No quarantine of system paths (`/usr`, `/etc`, `/bin`...). No suspension of PID 1. The process start time is checked to protect against PID reuse.
-- `harden-sshd` makes a backup, tests the new file with `sshd -t`, and restores the backup if the test fails.
+Every action follows the same cycle:
+
+1. **Plan (dry run).** Shows the effect, the commands and the undo commands. Changes nothing.
+2. **Pre-check.** Refuses when the target changed since the plan or when the action is already active.
+3. **State capture.** The plan stores what rollback needs: file hash, inode, mode, owner, backup path.
+4. **Authorisation.** `--confirm` and root.
+5. **Pending record.** The action row is written *before* the change. An interrupted action stays visible as `pending` in `aegis shield list` and can be rolled back.
+6. **Execution.** One shield operation at a time (lock file `shield.lock`).
+7. **Post-check.** Reads the real system state, not the exit code.
+8. **Audit record** for each step: `shield.plan`, `shield.start`, `shield.applied`, `shield.failed`, `shield.refused`, `shield.rollback`, `shield.rollback_failed`, `shield.rollback_refused`.
+
+Rollback checks the stored action before it acts:
+- An HMAC signature with a root-only key (`shield.key`). A row written into the database by another process is refused.
+- The same validators as the plan (paths, folders, addresses).
+
+Limits per action:
+- **block-ip:** no loopback, unspecified or multicast addresses. Private addresses need `--allow-private`. The block is not kept after a reboot.
+- **suspend:** refuses PID 1, kernel threads, its own parent processes (your shell or session), the main `sshd` and core system services (`systemd*`, `dbus`, `polkitd`...). On Linux 5.3+ the signal goes through a pidfd, so a reused PID cannot be hit.
+- **quarantine:** refuses system paths (`/usr`, `/etc`, `/bin`...) and the A.E.G.I.S. data folder. It opens the folder and the file without following symlinks and checks the inode and the SHA-256 again before it deletes. Restore uses `O_EXCL` in the same verified folder and never restores setuid or setgid bits.
+- **harden-sshd:** needs the `sshd` binary. It writes a new file next to the live file, tests it with `sshd -t`, and then renames it over the live file (atomic). The live file never holds an untested configuration. Rollback refuses when you edited the file after the change; the original stays in the backup.
 
 ## Audit log
 
@@ -54,10 +68,11 @@ Each row stores the SHA-256 of the previous row. A changed or deleted row breaks
 ## Web dashboard
 
 - Binds to `127.0.0.1` by default. A random token is stored in `<data_dir>/token` (mode 600).
-- Session cookie: `HttpOnly`, `SameSite=Strict`. POST requests from another origin are refused.
+- Session cookie: `HttpOnly`, `SameSite=Strict`. Every state-changing request checks `Origin` and `Sec-Fetch-Site`, because another port on 127.0.0.1 counts as the same site for cookies. API writes (`POST /api/...`) accept only the `Authorization: Bearer` header, never the cookie.
 - Content-Security-Policy `default-src 'self'`. No external scripts, fonts or images.
 - Jinja2 autoescaping. All evidence text is shown as text.
-- Known limit: `packaging/aegis-web.service` runs as root with systemd hardening, because the scan button needs the same visibility as the CLI. A separate unprivileged web user is on the roadmap.
+- `packaging/aegis-web.service` runs as the user `aegis`, not root. The scan button queues a request in the `requests` table. The root monitor (`aegis watch`) runs only the allowlisted operation `scan`. See docs/INSTALL.md.
+- Trust boundary: the `aegis` user can write the database. It can therefore change findings, analyses and audit rows (the audit chain shows edits, but a writer can rebuild the chain; see "Audit log"). It cannot make root run a rollback, because each action carries an HMAC from a key that only root can read.
 
 ## Extending
 

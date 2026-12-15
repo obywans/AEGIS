@@ -1,0 +1,57 @@
+# Engineering report: security audit and hardening (0.2.0)
+
+This report records each gate of the hardening programme with its evidence. "Fixed" means a test that failed on 0.1.0 now passes. Commands to repeat the evidence are at the end.
+
+## Gate 0: baseline of 0.1.0 (commit 361911b)
+
+- Code: about 2,650 lines of Python in `aegis/`. One commit on `main`. Three open Dependabot pull requests (not touched).
+- Tests: 24 passed, 2 skipped (macOS, Python 3.12). Ruff: no errors. Lab (Debian container, root, nftables, sshd): passed.
+- No coverage, mypy or security-specific static analysis in CI.
+
+Comparison of documentation with code:
+
+| Claim | Result |
+|---|---|
+| 14 rules with evidence, confidence, ATT&CK IDs | True (`aegis/detect.py`) |
+| AI has no tools; output is validated | True, but the validator had gaps (Gate 2) |
+| Every shield action can be undone | Partly: an interrupted action had no record, so no rollback |
+| `harden-sshd` restores the backup if `sshd -t` fails | True, but the live file held the untested configuration during the test, and the test was skipped when `sshd` was not on PATH |
+| Audit chain shows tampering | True for edits and deletions inside the chain; false for deletion of the last rows; concurrent writers broke the chain |
+| Dashboard cannot run defences | True; but the packaged dashboard service ran as root |
+| "Tested on Debian 13 and Ubuntu 24.04" (README) | Not verified in this work. The lab image is `python:3.12-slim` (Debian). |
+
+## Gate 1: critical security audit
+
+Each finding has a regression test in `tests/test_security_gate1.py`. Before the fix, 12 of these tests failed on 0.1.0 (output kept in the work notes).
+
+| # | Finding | File (0.1.0) | Severity | Status |
+|---|---|---|---|---|
+| G1-1 | **Quarantine TOCTOU, root deletes a file in another folder.** `exec_quarantine` copied and deleted by path. If the user who owns the folder replaces it with a symlink between plan and execution, root deletes a file with the same name in the target folder (for example in `/etc`). | `aegis/shield.py:132-138` | High | Fixed |
+| G1-2 | **Quarantine restore writes as root into another folder.** `undo_quarantine` moved the file back by path and then ran `chmod`/`chown` by path. A folder swap before the rollback puts attacker content, with the recorded owner, in a folder of the attacker's choice (for example `/etc/ld.so.preload`). Needs the administrator to run the rollback. | `aegis/shield.py:141-146` | High | Fixed |
+| G1-3 | **Rollback trusted the database row.** Rollback used the stored parameters without checks. A process that can write the database (the dashboard, after privilege separation) could make root move and chown any file. | `aegis/shield.py:243-256` | High | Fixed (HMAC with a root-only key + validators) |
+| G1-4 | **Dashboard service ran as root.** `packaging/aegis-web.service` had no `User=`. The network-facing process had full root rights. | `packaging/aegis-web.service` | High | Fixed (user `aegis`, scan request queue) |
+| G1-5 | **API CSRF from another local port.** `POST /api/scan` accepted the session cookie and skipped the Origin check. Browsers send `SameSite=Strict` cookies to another port on 127.0.0.1. | `aegis/api.py:47-58` | Medium | Fixed |
+| G1-6 | **Audit chain forks under concurrent writers.** The last hash was read outside the insert transaction. With 4 writers, `audit --verify` reported `BROKEN at seq 151` on an untouched log (false tamper alarm). | `aegis/storage.py:38-46` | Medium | Fixed (`BEGIN IMMEDIATE`) |
+| G1-7 | **Action recorded after execution.** A crash between the change and the database insert left a change with no record and no rollback. | `aegis/shield.py:222-238` | Medium | Fixed (`pending` row first) |
+| G1-8 | **harden-sshd wrote the live file before the test** (non-atomic `write_text`) and skipped the test when `sshd` was not on PATH. A crash in that window can leave sshd without a valid configuration. Rollback overwrote later edits by the administrator. | `aegis/shield.py:193-209` | Medium | Fixed |
+| G1-9 | **suspend had no list of critical processes.** It could freeze the main sshd, systemd services or the administrator's own shell. PID reuse between check and `kill` was possible. | `aegis/shield.py:83-110` | Medium | Fixed (denylist, ancestors, kernel threads, pidfd) |
+| G1-10 | **A partial (non-root) scan closed findings and could create the baseline.** Findings it could not see became `resolved`; unreadable files produced false integrity changes later. | `aegis/storage.py:69-74`, `aegis/engine.py:12-16` | Medium | Fixed |
+| G1-11 | **Open redirect** in `/lang/{code}` (redirect to the Referer header). | `aegis/api.py:96-101` | Low | Fixed |
+| G1-12 | **Token file created, then chmod 600** (umask window). Same for the database. | `aegis/api.py:27-32`, `aegis/storage.py:31-37` | Low | Fixed (`O_EXCL`, mode 600 at creation) |
+| G1-13 | Unknown `lang_` value in the API gave HTTP 500. | `aegis/api.py` | Low | Fixed |
+| G1-14 | No lock: two shield operations could run at the same time. | `aegis/shield.py` | Low | Fixed (`shield.lock`) |
+
+Not confirmed as vulnerabilities (checked):
+- Command injection: shield and collectors pass argument lists to `subprocess`; no shell. Guide commands quote values with `shlex.quote` and validate IP addresses (existing test).
+- XSS: Jinja2 autoescaping and CSP `default-src 'self'` (existing test with `<script>` in a log line).
+- SQL injection: all queries use parameters; the one f-string column name is allowlisted.
+
+Residual risks after Gate 1:
+- The `aegis` user can write the database. It can change findings, analyses and audit rows, and rebuild the audit chain. Mitigation: audit export with an off-host anchor (Gate 4).
+- The nftables block is not persistent after a reboot (documented in the plan text).
+- Rollback of actions recorded by 0.1.0 is refused (no signature). The manual undo commands are printed.
+- `suspend` on macOS/BSD and Linux < 5.3 uses `kill` after a start-time check (small PID-reuse window).
+
+Evidence:
+- macOS, Python 3.12: 41 passed, 3 skipped.
+- Lab image (Debian, Python 3.12, root, nftables, sshd): full suite 41 passed, 3 skipped; lab test (real nftables block, SIGSTOP, quarantine, sshd change, verify, rollback, audit tamper check) passed.

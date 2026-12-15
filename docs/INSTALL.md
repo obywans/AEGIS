@@ -21,12 +21,39 @@ sudo aegis scan
 
 ## Continuous monitoring and dashboard (systemd)
 
+### Privilege separation
+
+Two services run with different rights:
+
+| Service | User | Can do |
+|---|---|---|
+| `aegis-watch` | root | Reads the whole system, runs scans, runs the scan requests from the dashboard |
+| `aegis-web` | `aegis` (no root) | Shows findings, guides and reports; asks for a scan; asks the AI for an explanation |
+
+The dashboard cannot apply defences. Defences stay in the root command line (`sudo aegis shield ...`).
+
+Do these steps once. They create the `aegis` user and a shared data folder (group `aegis`, setgid bit):
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin aegis
+sudo install -d -m 2770 -o root -g aegis /var/lib/aegis
+# Upgrade from 0.1 only: give the group access to the files that exist
+sudo chgrp aegis /var/lib/aegis/aegis.db /var/lib/aegis/token
+sudo chmod 0660 /var/lib/aegis/aegis.db && sudo chmod 0640 /var/lib/aegis/token
+```
+
+The shield key (`shield.key`), the quarantine folder and the backups stay readable by root only.
+
+### Start the services
+
 ```sh
 sudo cp packaging/aegis-watch.service packaging/aegis-web.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now aegis-watch aegis-web
 sudo cat /var/lib/aegis/token     # dashboard token
 ```
+
+The scan button of the dashboard puts a request in the database. `aegis-watch` runs it within 5 seconds.
 
 The dashboard listens on `127.0.0.1:8742`. For remote access, use an SSH tunnel: `ssh -L 8742:127.0.0.1:8742 server`. Do not expose it to the internet without TLS.
 

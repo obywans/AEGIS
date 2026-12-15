@@ -21,6 +21,10 @@ FIM_MAP = {  # path -> (severity, ATT&CK ids)
 }
 
 
+def _sha(state) -> str | None:
+    return state.get("sha256") if isinstance(state, dict) else None
+
+
 def make_baseline(snap: dict) -> dict:
     return {
         "files": snap["files"],
@@ -100,8 +104,8 @@ def _fim(snap, base):
         return
     for path, now in snap["files"].items():
         before = base["files"].get(path, "not-in-baseline")
-        if before == "not-in-baseline" or before == now:
-            continue
+        if before == "not-in-baseline" or before == now or "unreadable" in (_sha(before), _sha(now)):
+            continue  # an unreadable file (scan without root) is not evidence of a change
         sev, attack = FIM_MAP.get(path, ("medium", ["T1565.001"]))
         change = "created" if before is None else "deleted" if now is None else "modified"
         yield Finding("R-FIM-001", f"Protected file {change}: {path}", sev, 0.9, "integrity", {"path": path},
