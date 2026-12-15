@@ -171,3 +171,45 @@ Measured in the lab image (Debian, Python 3.12, 2 vCPU in a Colima VM on Apple s
 Degraded operation (tested): Ollama missing or bad output -> knowledge-base explanation; network missing -> `knowledge sync` reports the error, lookups use the cache, a damaged cache file is skipped; collector crash in `aegis watch` -> error printed, `watch.error` audited, the loop goes on (`test_watch_reports_errors_and_keeps_running`); partial view without root -> reported, findings not closed.
 
 Not measured: a host with thousands of processes; memory of `aegis serve` over days.
+
+## Gates 14 and 15: documentation and release readiness
+
+Documentation updated: README, CHANGELOG (0.2.0), ROADMAP, SECURITY (0.1.x no longer supported), CONTRIBUTING, docs/ARCHITECTURE.md (shield cycle, trust boundaries, audit limits, AI validation), docs/INSTALL.md (privilege separation), docs/USER_GUIDE.md (baseline, recovery, anchors), docs/RULES.md. The README claim "tested on Debian 13 and Ubuntu 24.04" was replaced by what was really tested.
+
+Quality gates (final run):
+
+| Check | Result |
+|---|---|
+| pytest, macOS, Python 3.12 | 187 passed, 4 skipped (Linux-only or root-only cases) |
+| pytest, lab image as root (Debian, Python 3.12) | 188 passed, 4 skipped |
+| Lab end-to-end test (real nftables, SIGSTOP, quarantine, sshd, verify, rollback, audit tamper) | passed |
+| Coverage of `aegis/` | 84 % on macOS, 89 % in the lab image (CI fails under 80 %) |
+| Ruff (rules E, F, W, B, S, I) | no errors; no new suppressions except one documented `BLE001` (the monitor loop must survive any error) |
+| mypy (non-strict) | no errors in 17 files |
+| mypy --strict | 210 errors, not fixed: the modules pass plain dicts. Exception documented in pyproject.toml; TypedDicts are on the roadmap |
+| pip-audit | no known vulnerabilities |
+| Runtime Docker image | builds; `aegis --version` prints 0.2.0 |
+| Secret scan of the diff | no keys, tokens or personal data found |
+
+Not run in this work: the GitHub Actions matrix for Python 3.11 and 3.13 (it runs on the pull request); a real Ollama model; a real Debian 13 or Ubuntu host outside containers.
+
+## Summary of status
+
+| Area | Status |
+|---|---|
+| Gate 1 security defects G1-1 to G1-14 | Fixed, with regression tests |
+| Gate 2 AI safety | Fixed (23 of 46 adversarial cases failed before) |
+| Gate 3 shield reliability | Fixed and tested; real power loss not tested |
+| Gate 4 audit integrity | Fixed; truncation and rebuild need an off-host anchor (documented) |
+| Gate 5 baseline | Done |
+| Gate 6 dashboard | Done; no built-in TLS |
+| Gate 7 rules | Documented and tested; correlation and declarative rules not done |
+| Gate 8 threat intelligence | Partial (EUVD + KEV, sanitised, offline); NVD and ATT&CK updates not done |
+| Gate 9 Docker | Not started |
+| Gate 10 guides | Existing, verified |
+| Gate 11 AI architecture | Existing, hardened |
+| Gate 12 performance | Measured in the lab; large hosts not measured |
+| Gate 13 future architecture | Roadmap only |
+| Gate 14-15 documentation and release checks | Done |
+
+This is not a claim of production readiness. The residual risks are listed under each gate.

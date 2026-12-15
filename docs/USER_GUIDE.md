@@ -129,7 +129,9 @@ aegis knowledge lookup CVE-2024-3094
 sudo aegis scan-file /path/file          # ClamAV scan
 ```
 
-## Rules in version 0.1
+## Rules in version 0.2
+
+Details (evidence, confidence, false positives, verification): [RULES.md](RULES.md).
 
 | ID | Detects | ATT&CK |
 |---|---|---|

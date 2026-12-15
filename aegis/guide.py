@@ -144,8 +144,8 @@ KB: dict[str, dict] = {
         "verify": "sudo nft list table inet aegis",
     },
     "R-FIM-001": {
-        "simple": T("An important system file changed since the last approved state.",
-                    "Un archivo importante del sistema cambió desde el último estado aprobado."),
+        "simple": T("An important system file changed since the reference state (baseline).",
+                    "Un archivo importante del sistema cambió desde el estado de referencia (línea base)."),
         "consequences": T("Attackers change these files to keep access (new users, keys, scheduled tasks).",
                           "Los atacantes cambian estos archivos para mantener el acceso (usuarios, claves, tareas)."),
         "steps": [

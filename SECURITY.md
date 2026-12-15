@@ -17,7 +17,8 @@ We confirm receipt within 7 days and agree a disclosure date with you.
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| 0.1.x | No: upgrade, 0.2.0 fixes security defects (docs/ENGINEERING_REPORT.md) |
 
 ## Scope
 

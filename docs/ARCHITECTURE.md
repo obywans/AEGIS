@@ -18,7 +18,7 @@ The modules for observation, analysis, recommendation and execution are separate
 
 ## Snapshot and findings
 
-A scan makes one snapshot (a dictionary). The rules read the snapshot and the baseline, which is the approved state of files, listening ports and UID 0 accounts. The first scan creates the baseline. `aegis baseline --accept` updates it after a change that you approve.
+A scan makes one snapshot (a dictionary). The rules read the snapshot and the baseline, which is the reference state of files, listening ports and UID 0 accounts. The first scan creates the baseline as **not approved**: it is not proof that the system was clean. `aegis baseline --accept` approves the current state after your review.
 
 A finding has one of these types: `anomaly`, `suspicious`, `misconfiguration`, `vulnerability`, `integrity`. No rule reports a confirmed attack. Only a person can confirm an attack.
 
