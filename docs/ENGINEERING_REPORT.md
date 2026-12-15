@@ -137,3 +137,37 @@ Fixed in this gate:
 `tests/test_dashboard_security.py` (10 tests): session ID not token, logout replay, expiry, login limit, headers on every page, write-route allowlist (no shield route), cross-site and cookie-only API writes, stored XSS in title, evidence and analysis, honest status, `/healthz` content.
 
 Not done: TLS in the dashboard itself (use an SSH tunnel or a reverse proxy); sessions are in memory and end when the service restarts.
+
+## Gate 7: detection engine
+
+- `docs/RULES.md`: purpose, evidence, severity, confidence, false-positive scenarios, ATT&CK mapping and verification for all 14 rules, and the levels normal / anomaly / suspicious / likely threat / confirmed incident (only a person confirms an incident).
+- `tests/test_rules_matrix.py`: 43 tests, a positive, a negative and a false-positive scenario for each rule, and a check that the matrix covers every rule.
+- No rule was changed to raise alert counts.
+
+Not done: correlation across rules and across scans; declarative rule format (Gate 7b). Reason: the current rules are short, tested Python generators. A schema format adds a parser and an attack surface; it is worth it only when users must add rules without code.
+
+## Gates 8 to 11, 13: status
+
+| Gate | Status | Evidence or reason |
+|---|---|---|
+| 8 Threat intelligence | **Partial.** ENISA EUVD (primary) and CISA KEV (complement) with source, URL, fetch time, SHA-256, offline operation and sanitised storage. | `tests/test_cli_and_sources.py`. Not done: NIST NVD (an API key is new access and needs the owner's approval; also outside the primary scope of sources), MITRE ATT&CK update (a static mapping ships in `aegis/knowledge/attack.json`), expiry of cached data. |
+| 9 Docker defence | **Not started.** | Gates 1-6 had priority. Plan in ROADMAP.md. |
+| 10 Defensive guide engine | **Existing, verified.** 10 sections, English and Spanish, commands from a fixed knowledge base with validated and quoted values, never from the model. | `tests/test_guide_storage_shield.py`, lab. Not done: guides for Docker findings. |
+| 11 AI architecture and privacy | **Existing, hardened in Gate 2.** Local model by default, remote only with `allow_remote`, http(s) only, deterministic validation, model has no tools. | `tests/test_ai_safety.py`. Not done: a second model backend (only the Ollama API is supported). |
+| 13 Future architecture | **Documented only** (ROADMAP.md). No fictional modules were added. | - |
+
+## Gate 12: performance and reliability
+
+Measured in the lab image (Debian, Python 3.12, 2 vCPU in a Colima VM on Apple silicon, a container with very few processes). Real hosts have more processes, so the scan takes longer.
+
+| Measure | Value |
+|---|---|
+| `aegis --version` start time (median of 5) | 0.038 s |
+| `aegis scan` (median of 5) | 0.59 s, of which 0.5 s is the CPU sample interval (`psutil.cpu_percent(interval=0.5)`) |
+| Peak memory of the CLI process | 26.5 MB |
+| Dashboard page `/` (median of 50, in process) | 1.5 ms (p95 1.8 ms) |
+| Database size after 6 scans | 56 kB |
+
+Degraded operation (tested): Ollama missing or bad output -> knowledge-base explanation; network missing -> `knowledge sync` reports the error, lookups use the cache, a damaged cache file is skipped; collector crash in `aegis watch` -> error printed, `watch.error` audited, the loop goes on (`test_watch_reports_errors_and_keeps_running`); partial view without root -> reported, findings not closed.
+
+Not measured: a host with thousands of processes; memory of `aegis serve` over days.

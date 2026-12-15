@@ -83,6 +83,28 @@ def test_watch_tick_runs_when_due_only(home):
     assert cli.watch_tick(cfg, store, last=1000.0, interval=300, now=1100.0) == 1000.0  # nothing due
 
 
+def test_watch_reports_errors_and_keeps_running(home, monkeypatch, capsys):
+    calls = []
+
+    def broken(cfg, store, actor):
+        calls.append(1)
+        raise RuntimeError("collector crashed")
+
+    def sleep(s):
+        if len(calls) >= 2:
+            raise KeyboardInterrupt  # stop the endless loop after two failing rounds
+
+    monkeypatch.setattr(cli.engine, "scan", broken)
+    monkeypatch.setattr(cli.time, "sleep", sleep)
+    clock = iter(range(10_000, 10_000_000, 1000))
+    monkeypatch.setattr(cli.time, "time", lambda: float(next(clock)))
+    cli.main(["watch", "--interval", "1"])
+    assert len(calls) == 2 and "ERROR RuntimeError" in capsys.readouterr().err
+    from aegis.config import load
+    from aegis.storage import Store
+    assert Store(load().db_path).audit_rows(1)[0]["event"] == "watch.error"
+
+
 def test_knowledge_sync_sanitises_and_records_source(tmp_path, monkeypatch):
     kev = {"vulnerabilities": [{"cveID": "CVE-2099-1", "note": "x\x07" + "B" * 9000}, "junk", 5]}
     pages = [{"items": [{"id": "EUVD-1", "aliases": "CVE-2099-2"}], "total": 2},
