@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <section class="card"><h1>{{ t.privacy }}</h1>
 <ul>
-<li>Local-first: data stays in <code>{{ cfg.data_dir }}</code> (SQLite, mode 600). / Los datos se quedan en este equipo.</li>
+<li>Local-first: data stays in <code>{{ cfg.data_dir }}</code> (SQLite, mode 600; 660 for the group aegis in the shared install). / Los datos se quedan en este equipo.</li>
 <li>No telemetry. / Sin telemetría.</li>
 <li>Network use only on request: <code>aegis knowledge sync</code>. / Red solo cuando usted lo pide.</li>
 <li>AI model: <code>{{ cfg.llm.host }}</code> ({{ cfg.llm.model }}), enabled={{ cfg.llm.enabled }}, remote allowed={{ cfg.llm.allow_remote }}. A remote model is refused unless you allow it. / Un modelo remoto se rechaza salvo que usted lo permita.</li>

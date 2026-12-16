@@ -1,9 +1,11 @@
 {% extends "base.html" %}{% block body %}
 <section class="hero small"><img src="/static/banner.jpg" alt="A.E.G.I.S."></section>
 <div class="grid">
-  <section class="card status {% if not st.scanned %}unknown{% elif st.bad %}bad{% else %}good{% endif %}">
+  <section class="card status {% if not st.scanned or st.limited %}unknown{% elif st.bad %}bad{% else %}good{% endif %}">
     <h2>{{ t.status }}</h2>
-    <p class="big">{% if not st.scanned %}{{ t.unknown }}{% elif st.bad %}{{ t.warn }}{% else %}{{ t.ok }}{% endif %}</p>
+    <p class="big">{% if not st.scanned %}{{ t.unknown }}{% elif st.bad %}{{ t.warn }}{% elif st.limited %}{{ t.limited }}{% else %}{{ t.ok }}{% endif %}</p>
+    {% if st.baseline_error %}<p><b>{{ t.baseline_error }}:</b> {{ st.baseline_error }}</p>{% elif st.scanned and not st.baseline_approved %}<p class="muted">{{ t.baseline_unapproved }}</p>{% endif %}
+    {% if st.pending_requests %}<p class="muted">{{ t.queued }}</p>{% endif %}
     <p>{{ t.open }}: <b>{{ st.open }}</b>{% if st.last %} · {{ t.last_scan }}: {{ st.last.ts|dt }}{% endif %}</p>
     <form method="post" action="/scan"><button>{{ t.scan_now }}</button></form>
   </section>

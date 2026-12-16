@@ -3,7 +3,7 @@
 <form class="card narrow" method="post" action="/login">
   <label for="token">{{ t.token }}</label>
   <input id="token" name="token" type="password" autocomplete="current-password" required>
-  {% if error %}<p class="err" role="alert">✗</p>{% endif %}
+  {% if error %}<p class="err" role="alert">✗{% if too_many %} {{ t.too_many }}{% endif %}</p>{% endif %}
   <button type="submit">{{ t.login }}</button>
   <p class="muted">{{ t.login_help }}</p>
 </form>

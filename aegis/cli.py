@@ -47,9 +47,13 @@ def cmd_scan(a, cfg, store):
     print(f"A.E.G.I.S. scan of {summary['host']['hostname']} ({summary['host']['distro']}) "
           f"in {summary['collect_seconds']}s - auth source: {summary['auth_source']}")
     if summary["baseline_created"]:
-        print("First run: baseline created. File and port changes are detected from the next scan.")
-    if not summary["host"]["is_root"]:
-        print("Note: not running as root. Some processes, sockets and files are not visible.")
+        print("First run: reference state (baseline) recorded, NOT approved. It is not proof that this system is clean.\n"
+              "File and port changes are detected from the next scan. Review: 'aegis baseline'.")
+    if summary.get("baseline_error"):
+        print(f"WARNING: {summary['baseline_error']}. Change-based rules are off until a person approves a new baseline.")
+    if summary.get("partial"):
+        print("Note: not running as root. Some processes, sockets and files are not visible. "
+              "This partial scan does not close findings and does not create the baseline.")
     for f in sorted(findings, key=lambda f: ["critical", "high", "medium", "low", "info"].index(f.severity)):
         print(f"  [{f.severity:8}] {f.id}  {f.title}  ({f.classification}, {round(f.confidence * 100)}%)")
     print(f"{len(findings)} finding(s). New: {len(summary['new'])}. Resolved: {len(summary['resolved'])}.")
@@ -96,11 +100,31 @@ def cmd_dismiss(a, cfg, store):
 
 
 def cmd_baseline(a, cfg, store):
-    if not a.accept:
-        b = store.get_baseline("system")
-        return _print(b or "no baseline yet: run 'aegis scan'", True)
-    b = engine.accept_baseline(cfg, store, _actor())
-    print(f"Baseline accepted: {len(b['files'])} files, {len(b['listeners'])} listeners, uid0={b['uid0']}")
+    if a.history:
+        return _print(store.baseline_history(), True)
+    if a.diff or a.accept:
+        d = engine.baseline_diff(cfg, store)
+        _print(d, True)
+        if not a.accept:
+            return
+    if a.accept:
+        try:
+            b = engine.accept_baseline(cfg, store, _actor())
+        except PermissionError as e:
+            sys.exit(f"baseline: {e}")
+        print(f"Baseline approved: {len(b['files'])} files, {len(b['listeners'])} listeners, uid0={b['uid0']}. "
+              "The changes listed above are now part of the reference state.")
+        return
+    try:
+        b = store.system_baseline()
+    except Exception as e:  # noqa: BLE001 - BaselineError: show it, do not hide it
+        sys.exit(f"baseline: {e}")
+    if b is None:
+        return _print("no baseline yet: run 'aegis scan' as root", True)
+    if not b.get("approved", True):
+        print("Baseline recorded automatically on the first scan and NOT approved. It is not proof that the system "
+              "was clean. Review 'aegis baseline --diff' and the findings, then run 'aegis baseline --accept'.")
+    _print(b, True)
 
 
 def cmd_shield(a, cfg, store):
@@ -139,10 +163,27 @@ def cmd_report(a, cfg, store):
 
 
 def cmd_audit(a, cfg, store):
+    if a.export:
+        data = store.audit_export()
+        with open(a.export, "x") as fh:  # never overwrite an earlier anchor
+            json.dump(data, fh)
+        store.audit(_actor(), "audit.export", {"file": a.export, "head": data["head"], "count": data["count"]})
+        print(f"exported {data['count']} entries, head seq {data['head']['seq']} hash {data['head']['hash']}\n"
+              f"Copy {a.export} to another machine. Optional signature: ssh-keygen -Y sign -n aegis-audit -f <key> {a.export}")
+        return
     if a.verify:
-        ok, n, bad = store.audit_verify()
-        print(f"audit chain {'OK' if ok else 'BROKEN at seq ' + str(bad)} ({n} entries)")
-        sys.exit(0 if ok else 2)
+        r = store.audit_check()
+        print(f"audit chain {'OK' if r['ok'] else 'BROKEN at seq ' + str(r['first_bad']) + ': ' + r['reason']} "
+              f"({r['entries']} entries)")
+        if r["ok"] and a.anchor:
+            with open(a.anchor) as fh:
+                v = store.verify_against(json.load(fh))
+            print(f"anchor {a.anchor}: " + (f"OK ({v['after_anchor']} entries after the anchor)" if v["ok"]
+                                            else f"MISMATCH: {v['reason']}"))
+            r["ok"] = v["ok"]
+        elif r["ok"]:
+            print("Note: without --anchor, removal of the last entries or a full rebuild of the chain is not detected.")
+        sys.exit(0 if r["ok"] else 2)
     for r in reversed(store.audit_rows(a.limit)):
         print(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(r['ts']))} {r['actor']:16} {r['event']:16} "
               f"{json.dumps(r['detail'], ensure_ascii=False)[:160]}")
@@ -168,14 +209,35 @@ def cmd_scan_file(a, cfg, store):
     sys.exit(0 if verdict == "clean" else 1)
 
 
+REQUEST_GAP = 30.0
+
+
+def watch_tick(cfg, store, last: float, interval: int, now: float) -> float:
+    """One monitor step: scan when the interval passed or the dashboard queued a request. Returns the last scan time."""
+    due = now - last >= interval
+    if not due and (now - last < REQUEST_GAP or not store.pending_requests()):
+        return last  # dashboard requests run at most once every REQUEST_GAP seconds
+    reqs = store.take_requests()
+    summary, _ = engine.scan(cfg, store, "watch")
+    if reqs:
+        store.audit("watch", "scan.request.done", {"requests": [r["id"] for r in reqs]})
+    for fid in summary["new"]:
+        f = store.finding(fid)
+        print(f"{time.strftime('%H:%M:%S')} NEW [{f['severity']}] {f['title']}", flush=True)
+    return now
+
+
 def cmd_watch(a, cfg, store):
-    print(f"Watching every {a.interval}s. Ctrl+C to stop.")
+    print(f"Watching every {a.interval}s (dashboard requests every 5s). Ctrl+C to stop.")
+    last = 0.0
     while True:
-        summary, findings = engine.scan(cfg, store, "watch")
-        for fid in summary["new"]:
-            f = store.finding(fid)
-            print(f"{time.strftime('%H:%M:%S')} NEW [{f['severity']}] {f['title']}", flush=True)
-        time.sleep(a.interval)
+        try:
+            last = watch_tick(cfg, store, last, a.interval, time.time())
+        except Exception as e:  # noqa: BLE001 - the monitor must report the error and keep running
+            store.audit("watch", "watch.error", {"error": f"{type(e).__name__}: {str(e)[:300]}"})
+            print(f"{time.strftime('%H:%M:%S')} ERROR {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            last = time.time()
+        time.sleep(5)
 
 
 def cmd_serve(a, cfg, store):
@@ -183,6 +245,9 @@ def cmd_serve(a, cfg, store):
 
     from .api import create_app, ensure_token
     tok = ensure_token(cfg)
+    if a.host not in ("127.0.0.1", "::1", "localhost"):
+        print(f"WARNING: the dashboard listens on {a.host}, not only on this computer. It has no TLS. "
+              "Use an SSH tunnel or a TLS reverse proxy instead.", file=sys.stderr)
     print(f"Dashboard: http://{a.host}:{a.port}/  - token file: {cfg.data_dir / 'token'}")
     if a.show_token:
         print(f"token: {tok}")
@@ -219,8 +284,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("id")
     s.add_argument("--reason", default="")
     s.set_defaults(fn=cmd_dismiss)
-    s = sub.add_parser("baseline", help="show or accept the approved system state")
-    s.add_argument("--accept", action="store_true")
+    s = sub.add_parser("baseline", help="show, compare, approve the reference state; show its history")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--accept", action="store_true", help="approve the current state (shows the differences first)")
+    g.add_argument("--diff", action="store_true", help="differences between the current state and the baseline")
+    g.add_argument("--history", action="store_true", help="every created or approved baseline")
     s.set_defaults(fn=cmd_baseline)
     s = sub.add_parser("shield", help="defensive actions (dry-run unless --confirm)")
     ss = s.add_subparsers(dest="action", required=True)
@@ -243,6 +311,8 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_report)
     s = sub.add_parser("audit", help="show or verify the audit log")
     s.add_argument("--verify", action="store_true")
+    s.add_argument("--anchor", help="with --verify: compare with an earlier export (detects truncation and rewrite)")
+    s.add_argument("--export", help="write all entries and the head hash to a new file (anchor for later checks)")
     s.add_argument("--limit", type=int, default=50)
     s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("knowledge", help="vulnerability catalogues (network only on 'sync')")

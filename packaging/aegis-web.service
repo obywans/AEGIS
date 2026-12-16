@@ -1,16 +1,31 @@
 # A.E.G.I.S. dashboard on 127.0.0.1:8742. Use an SSH tunnel or a TLS reverse proxy for remote access.
+# Runs as the unprivileged user 'aegis'. It cannot act on the system: a scan button only queues a request
+# that the root monitor (aegis-watch.service) runs. Setup: docs/INSTALL.md, section "Privilege separation".
 [Unit]
-Description=A.E.G.I.S. dashboard
-After=network.target
+Description=A.E.G.I.S. dashboard (unprivileged)
+After=network.target aegis-watch.service
 
 [Service]
+User=aegis
+Group=aegis
+UMask=0007
 ExecStart=/usr/local/bin/aegis serve --host 127.0.0.1 --port 8742
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/aegis
-ProtectHome=read-only
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
 RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

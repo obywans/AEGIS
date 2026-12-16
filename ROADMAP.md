@@ -1,21 +1,23 @@
 # Roadmap
 
-Items here are **not implemented** in version 0.1.
+Items here are **not implemented** in version 0.2.
 
-## 0.2
-- Docker checks: privileged containers, mounted Docker socket, containers that run as root.
+## 0.3
+- Docker checks: privileged containers, mounted Docker socket, containers that run as root, added capabilities, host mounts, exposed ports. Read-only access to the Docker API from the root monitor only.
+- Correlation across rules and scans (same address, same process).
+- TypedDict types for snapshot, finding and plan (then `mypy --strict`).
 - systemd unit and timer changes; new SUID files.
 - Watch SSH `authorized_keys` for every user, not only root.
 - YARA rules for files in quarantine.
 - Indicator list import with source and date for each entry.
 
-## 0.3
+## 0.4
 - Agent mode: several Linux computers send snapshots to one central A.E.G.I.S. (mutual TLS).
 - Device map in the dashboard.
 - PostgreSQL storage.
-- Signed audit log export to another machine.
+- Automatic audit anchor upload to another machine (manual export and signature exist in 0.2).
 
-## 0.4
+## 0.5
 - Windows collector (Event Log, Defender status, services).
 - macOS collector (unified log, launch agents, Gatekeeper).
 

@@ -130,7 +130,13 @@ def file_state(path: str) -> dict | None:
                 h = hashlib.file_digest(fh, "sha256").hexdigest()
         except OSError:
             h = "unreadable"
-    return {"sha256": h, "mode": oct(st.st_mode & 0o7777), "uid": st.st_uid, "size": st.st_size}
+    out = {"sha256": h, "mode": oct(st.st_mode & 0o7777), "uid": st.st_uid, "size": st.st_size}
+    if stat.S_ISLNK(st.st_mode):  # only for links, so states recorded by 0.1 stay comparable
+        try:
+            out["link"] = clean(os.readlink(path), 300)
+        except OSError:
+            out["link"] = "unreadable"
+    return out
 
 
 def accounts() -> tuple[list[dict], list[str]]:
@@ -220,9 +226,15 @@ def host_info() -> dict:
             "is_root": os.geteuid() == 0}
 
 
+# Read-only image file systems (snap packages, ISO images) are always 100 % full by design
+READ_ONLY_FS = frozenset({"squashfs", "iso9660", "udf", "erofs", "cramfs"})
+
+
 def resources() -> dict:
     disks = []
     for part in psutil.disk_partitions(all=False):
+        if part.fstype in READ_ONLY_FS:
+            continue
         try:
             disks.append({"mount": part.mountpoint, "percent": psutil.disk_usage(part.mountpoint).percent})
         except OSError:

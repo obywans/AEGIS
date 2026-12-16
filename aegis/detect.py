@@ -21,6 +21,10 @@ FIM_MAP = {  # path -> (severity, ATT&CK ids)
 }
 
 
+def _sha(state) -> str | None:
+    return state.get("sha256") if isinstance(state, dict) else None
+
+
 def make_baseline(snap: dict) -> dict:
     return {
         "files": snap["files"],
@@ -28,6 +32,23 @@ def make_baseline(snap: dict) -> dict:
         "uid0": sorted(u["name"] for u in snap["users"] if u["uid"] == 0),
         "created_at": snap["collected_at"],
     }
+
+
+def baseline_diff(snap: dict, base: dict) -> dict:
+    """What changed since the reference state: input for a person who decides to approve or investigate."""
+    files = []
+    for path, now in snap["files"].items():
+        before = base["files"].get(path, "not-in-baseline")
+        if before != now:
+            change = ("new-watch-path" if before == "not-in-baseline" else "created" if before is None
+                      else "deleted" if now is None else "modified")
+            files.append({"path": path, "change": change, "before": before, "after": now})
+    cur = make_baseline(snap)
+    return {"approved": base.get("approved"), "created_at": base.get("created_at"), "files": files,
+            "listeners_added": sorted(set(cur["listeners"]) - set(base["listeners"])),
+            "listeners_removed": sorted(set(base["listeners"]) - set(cur["listeners"])),
+            "uid0_added": sorted(set(cur["uid0"]) - set(base["uid0"])),
+            "uid0_removed": sorted(set(base["uid0"]) - set(cur["uid0"]))}
 
 
 def _auth(snap, cfg):
@@ -100,8 +121,8 @@ def _fim(snap, base):
         return
     for path, now in snap["files"].items():
         before = base["files"].get(path, "not-in-baseline")
-        if before == "not-in-baseline" or before == now:
-            continue
+        if before == "not-in-baseline" or before == now or "unreadable" in (_sha(before), _sha(now)):
+            continue  # an unreadable file (scan without root) is not evidence of a change
         sev, attack = FIM_MAP.get(path, ("medium", ["T1565.001"]))
         change = "created" if before is None else "deleted" if now is None else "modified"
         yield Finding("R-FIM-001", f"Protected file {change}: {path}", sev, 0.9, "integrity", {"path": path},

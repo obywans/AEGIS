@@ -6,7 +6,15 @@
 sudo aegis scan
 ```
 
-The first scan records the approved state (baseline). Changes to protected files and new listening ports appear from the second scan.
+The first scan records a reference state (baseline): hashes of protected files, listening ports and UID 0 accounts. This baseline is **not approved** and is **not proof that the system is clean**: if the system was already compromised, the baseline contains the compromise. Changes to protected files and new listening ports appear from the second scan.
+
+Review it:
+
+```sh
+sudo aegis baseline            # shows the baseline and whether a person approved it
+sudo aegis findings            # check the findings of the first scan
+sudo aegis baseline --accept   # approve after your review
+```
 
 ## 2. Read the findings
 
@@ -54,6 +62,22 @@ sudo aegis shield rollback <action-id>                             # undo
 
 Warning: before `harden-sshd`, make sure that you can log in as a normal user with sudo.
 
+### Recovery after a failed or interrupted action
+
+`aegis shield list` shows each action with its status:
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `applied` | The change is active | `aegis shield rollback <id>` undoes it |
+| `pending` | The command stopped during the change (crash, power loss, Ctrl+C). The state is unknown | Run `aegis shield rollback <id>`. If the change did not happen, rollback fails without damage; then the system is already in the old state |
+| `failed` | The change did not happen, or A.E.G.I.S. removed its partial work | Nothing |
+| `rolled-back` | The change was undone | Nothing |
+
+When rollback refuses or fails, A.E.G.I.S. prints the reason and the manual undo commands, and writes `shield.rollback_refused` or `shield.rollback_failed` in the audit log. Examples:
+- **harden-sshd:** you edited `sshd_config` after the change. Your edits stay. The original file is in `/var/lib/aegis/private/backups/`.
+- **quarantine:** a new file with the same name exists. A.E.G.I.S. does not overwrite it. The quarantine copy stays in `/var/lib/aegis/private/quarantine/`.
+- **block-ip:** the block does not survive a reboot. After a reboot, rollback fails because the block is already gone.
+
 ## 6. Verify
 
 ```sh
@@ -66,8 +90,14 @@ Results: `resolved` (the condition is gone), `mitigated` (the condition is still
 
 ```sh
 sudo aegis dismiss <id> --reason "backup job"
-sudo aegis baseline --accept        # approve all current file and port changes
+sudo aegis baseline --diff          # what changed since the baseline
+sudo aegis baseline --accept        # approve all current changes (shows them first)
+sudo aegis baseline --history       # who created or approved each baseline, with its SHA-256
 ```
+
+Approve a legitimate change (for example a package update that changed `/etc/passwd`) with `baseline --accept`. Protection stays on: the next change to the same file produces a new finding. `--accept` needs root, because a partial view would hide real changes later.
+
+If the baseline is damaged or was changed outside A.E.G.I.S., `aegis scan` prints a warning, records `baseline.error` in the audit log and turns off the change-based rules. It does not replace the baseline by itself. Review the system, then run `baseline --accept`.
 
 ## 8. Reports and audit
 
@@ -76,7 +106,11 @@ sudo aegis report --lang es --simple --out informe.md
 sudo aegis report                       # technical version
 sudo aegis audit                        # last events
 sudo aegis audit --verify               # check the hash chain
+sudo aegis audit --export /root/anchor-$(date +%F).json   # anchor: copy it to another machine
+sudo aegis audit --verify --anchor anchor-2026-12-15.json  # also detects deleted last entries and a rebuilt chain
 ```
+
+The hash chain alone cannot see the removal of the last entries or a full rebuild. Keep anchors on another machine. Details: [ARCHITECTURE.md](ARCHITECTURE.md#audit-log).
 
 ## 9. Dashboard
 
@@ -95,7 +129,9 @@ aegis knowledge lookup CVE-2024-3094
 sudo aegis scan-file /path/file          # ClamAV scan
 ```
 
-## Rules in version 0.1
+## Rules in version 0.2
+
+Details (evidence, confidence, false positives, verification): [RULES.md](RULES.md).
 
 | ID | Detects | ATT&CK |
 |---|---|---|
