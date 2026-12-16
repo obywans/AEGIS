@@ -73,6 +73,10 @@ CASES = {
                    dict(), dict(updates=None), "absent"),
     "R-RES-001": (dict(resources={**DISK, "disks": [{"mount": "/", "percent": 95}]}), dict(),
                   dict(resources={**DISK, "disks": [{"mount": "/", "percent": 89}]}), "absent"),
+    # web folders: a file that can give away data; nothing found (or a collector that could not run) is not a finding
+    "R-DATA-001": (dict(exposed_data=[{"path": "/var/www/html/.env", "kind": "secret", "size": 120, "mode": "0o644",
+                                       "world_readable": True, "modified": 1}]),
+                   dict(exposed_data=[]), dict(exposed_data=None), "absent"),
     # macOS: a protection that the tool reports as off; "unknown" (tool missing, no rights) is not evidence
     "R-CFG-004": (dict(macos_security={**MAC_ON, "firewall": "off"}), dict(macos_security=MAC_ON),
                   dict(macos_security={**MAC_ON, "firewall": "unknown"}), "absent"),

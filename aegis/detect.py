@@ -214,6 +214,21 @@ def _launch_items(snap, base):
                       [Evidence("launchd", {**it, "change": change})], ["T1543.004" if daemon else "T1543.001"])
 
 
+EXPOSED = {  # kind -> (severity, ATT&CK ids, what it is)
+    "secret": ("high", ["T1552.001"], "Secret or key file"),
+    "repository": ("high", ["T1213"], "Source repository folder"),
+    "backup": ("medium", ["T1005"], "Backup or database dump"),
+}
+
+
+def _exposed(snap):
+    """Files that give away data or secrets, found inside a web folder. Names only: nothing was read."""
+    for it in snap.get("exposed_data") or []:
+        sev, attack, label = EXPOSED.get(it["kind"], ("low", [], "File"))
+        yield Finding("R-DATA-001", f"{label} in a web folder: {it['path']}", sev, 0.6, "misconfiguration",
+                      {"path": it["path"]}, [Evidence("web_folder", it)], attack)
+
+
 def _updates(snap):
     u = snap.get("updates")
     if u and u["security"]:
@@ -244,7 +259,7 @@ def load_iocs(path) -> set[str]:
 def run(snap: dict, baseline: dict | None, cfg, iocs: set[str] | None = None) -> list[Finding]:
     out: list[Finding] = []
     for gen in (_auth(snap, cfg), _processes(snap), _listeners(snap, baseline), _iocs(snap, iocs or set()),
-                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _sudo(snap), _updates(snap), _resources(snap),
+                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _sudo(snap), _exposed(snap), _updates(snap), _resources(snap),
                 _macos_security(snap), _launch_items(snap, baseline)):
         out.extend(gen)
     return out

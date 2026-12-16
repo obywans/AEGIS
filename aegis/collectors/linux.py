@@ -20,6 +20,8 @@ from pathlib import Path
 
 import psutil
 
+from .exposed import exposed_data
+
 MAX_LOG_BYTES = 5 * 1024 * 1024
 SUSPICIOUS_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
@@ -312,6 +314,7 @@ def collect(cfg) -> dict:
         "sshd": sshd_config(),
         "updates": pending_updates(),
         "sudo_rules": sudo_rules(),
+        "exposed_data": exposed_data(cfg.web_roots),
     }
     snap["collect_seconds"] = round(time.time() - t0, 2)
     return snap

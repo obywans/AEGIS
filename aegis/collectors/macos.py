@@ -17,6 +17,7 @@ import time
 
 import psutil
 
+from .exposed import exposed_data
 from .linux import clean, file_state, parse_auth_lines, processes, sockets, sshd_config
 
 MAX_PLIST = 1024 * 1024
@@ -193,6 +194,7 @@ def collect(cfg) -> dict:
         "updates": pending_updates(),
         "macos_security": security_settings(),
         "launch_items": launch_items(),
+        "exposed_data": exposed_data(cfg.web_roots),
     }
     snap["collect_seconds"] = round(time.time() - t0, 2)
     return snap

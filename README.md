@@ -14,7 +14,7 @@ A.E.G.I.S. is an open-source defensive tool for Linux and macOS (macOS is a prev
 ## What it does
 
 1. **Watch.** Read-only collectors look at processes, network sockets, SSH logins, protected files, accounts, sshd settings, sudo rules, pending updates and disk use.
-2. **Detect.** 17 rules (2 for macOS only) report a finding with evidence, a confidence level and a MITRE ATT&CK ID. See [docs/RULES.md](docs/RULES.md).
+2. **Detect.** 18 rules (2 for macOS only) report a finding with evidence, a confidence level and a MITRE ATT&CK ID. See [docs/RULES.md](docs/RULES.md).
 3. **Explain.** `aegis guide <id>` gives a ten-section guide: what happened, the risk, the steps and how to undo them. An optional local AI model (Ollama) adds a short explanation. Code checks every answer from the model.
 4. **Protect.** `aegis shield` can block an IP address, freeze a process, quarantine a file or harden sshd. Each action is a dry run until you add `--confirm`, and each action has a rollback.
 5. **Prove.** `aegis verify <id>` checks that a defence works. `aegis audit --verify` shows whether anyone edited the audit log.
