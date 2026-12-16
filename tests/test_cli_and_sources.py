@@ -1,6 +1,7 @@
 """CLI commands end to end on a fake snapshot, knowledge sync with a fake network, and the real Linux collector."""
 
 import json
+import os
 import sys
 
 import pytest
@@ -160,3 +161,15 @@ def test_disk_check_skips_read_only_image_mounts(monkeypatch):
     monkeypatch.setattr(linux.psutil, "disk_usage", lambda m: SimpleNamespace(percent=100.0))
     monkeypatch.setattr(linux.psutil, "cpu_percent", lambda interval=None: 1.0)
     assert [d["mount"] for d in linux.resources()["disks"]] == ["/"]  # a full ext4 disk is still reported
+
+
+def test_cli_without_rights_to_the_data_folder_gives_a_message_not_a_traceback(tmp_path, monkeypatch):
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    monkeypatch.setenv("AEGIS_HOME", str(locked / "aegis"))
+    monkeypatch.setenv("AEGIS_CONFIG", str(tmp_path / "none.toml"))
+    if os.geteuid() == 0:
+        pytest.skip("root ignores the folder mode")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["scan"])
+    assert "sudo" in str(e.value) and "AEGIS_HOME" in str(e.value)
