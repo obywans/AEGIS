@@ -33,7 +33,7 @@ a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 <h2 id="what-it-does">What it does</h2>
 <ol type="1">
 <li><strong>Watch.</strong> Read-only collectors look at processes, network sockets, SSH logins, protected files, accounts, sshd settings, sudo rules, pending updates and disk use.</li>
-<li><strong>Detect.</strong> 17 rules (2 for macOS only) report a finding with evidence, a confidence level and a MITRE ATT&amp;CK ID. See <a href="https://github.com/obywans/AEGIS/blob/main/docs/RULES.md">docs/RULES.md</a>.</li>
+<li><strong>Detect.</strong> 18 rules (2 for macOS only) report a finding with evidence, a confidence level and a MITRE ATT&amp;CK ID. See <a href="https://github.com/obywans/AEGIS/blob/main/docs/RULES.md">docs/RULES.md</a>.</li>
 <li><strong>Explain.</strong> <code>aegis guide &lt;id&gt;</code> gives a ten-section guide: what happened, the risk, the steps and how to undo them. An optional local AI model (Ollama) adds a short explanation. Code checks every answer from the model.</li>
 <li><strong>Protect.</strong> <code>aegis shield</code> can block an IP address, freeze a process, quarantine a file or harden sshd. Each action is a dry run until you add <code>--confirm</code>, and each action has a rollback.</li>
 <li><strong>Prove.</strong> <code>aegis verify &lt;id&gt;</code> checks that a defence works. <code>aegis audit --verify</code> shows whether anyone edited the audit log.</li>
