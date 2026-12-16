@@ -41,7 +41,7 @@ Each rule has a positive test, a negative test and a test of its false-positive 
 
 - Accounts come from Directory Services (`dscl`). Password hashes are not readable as a file, so R-ACC-002 never fires on macOS.
 - R-VULN-001 reads the local cache of the last automatic update check of macOS (`/Library/Preferences/com.apple.SoftwareUpdate.plist`). It does not contact Apple. Apple does not mark security updates, so each recommended update counts.
-- R-AUTH-001 and R-AUTH-002 read sshd lines from the unified log (`log show --last 24h`). Remote Login is off by default on macOS; then these rules have no data.
+- R-AUTH-001 and R-AUTH-002 read sshd lines from the unified log (`log show --last 24h --info`). sshd writes the address in clear text at the info level (checked on the GitHub macOS runner with real failed logins). Remote Login is off by default on macOS; then these rules have no data.
 - R-RES-001 checks the Data volume and external disks. It skips the sealed system volume and the internal APFS volumes.
 - R-FIM-001 watches `/etc/sudoers`, `/etc/ssh/sshd_config`, `/etc/pam.d/sudo`, `/etc/pam.d/sshd`, `/etc/hosts`, `/etc/crontab`, `/var/root/.ssh/authorized_keys`, `/etc/passwd` and `/etc/group`.
 - R-PROC-002 (deleted program file) is not verified on macOS.

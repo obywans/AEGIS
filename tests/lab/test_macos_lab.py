@@ -136,8 +136,7 @@ def test_macos_sshd_failures_reach_the_unified_log():
                                capture_output=True, text=True, timeout=30)
             diag["ssh_client"] = r.stderr[-300:]
         time.sleep(3)
-        raw = subprocess.run(["/usr/bin/log", "show", "--last", "10m", "--style", "syslog", "--info", "--debug",
-                              "--predicate", 'process BEGINSWITH "sshd"'], capture_output=True, text=True).stdout
+        raw = subprocess.run(macos.LOG_CMD[:3] + ["10m"] + macos.LOG_CMD[4:], capture_output=True, text=True).stdout
         diag["sshd_log_tail"] = raw.splitlines()[-25:]
         lines = [ln for ln in raw.splitlines() if "aegis-nouser" in ln or "127.0.0.1" in ln]
         events, source = macos.auth_events(None)

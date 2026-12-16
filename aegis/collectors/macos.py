@@ -21,8 +21,9 @@ from .linux import clean, file_state, parse_auth_lines, processes, sockets, sshd
 
 MAX_PLIST = 1024 * 1024
 LAUNCH_DIRS = ("/Library/LaunchDaemons", "/Library/LaunchAgents", "/Users/*/Library/LaunchAgents")
-# Unified log: sshd writes the same text lines as on Linux ("Failed password for x from IP port N ssh2")
-LOG_CMD = ["/usr/bin/log", "show", "--last", "24h", "--style", "syslog", "--predicate", 'process BEGINSWITH "sshd"']
+# Unified log: sshd writes the same text lines as on Linux ("Invalid user x from IP port N"), at the info
+# level, so --info is required (seen on the GitHub macOS runner: without it the lines are missing)
+LOG_CMD = ["/usr/bin/log", "show", "--last", "24h", "--info", "--style", "syslog", "--predicate", 'process BEGINSWITH "sshd"']
 FIREWALL = "/usr/libexec/ApplicationFirewall/socketfilterfw"
 SOFTWARE_UPDATE = "/Library/Preferences/com.apple.SoftwareUpdate.plist"
 # psutil lists these as mounts, but they are internal APFS volumes, firmlinks or app sandboxes, not user disks

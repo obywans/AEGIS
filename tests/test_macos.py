@@ -34,6 +34,27 @@ def test_disks_keep_the_data_volume_and_external_disks_only(monkeypatch):
     assert [d["mount"] for d in macos.disks(MAC_PARTS)] == ["/System/Volumes/Data", "/Volumes/USB"]
 
 
+# unified log lines from the GitHub macOS runner (failed SSH logins to 127.0.0.1), unchanged
+RUNNER_SSHD = [
+    "2026-12-16 02:45:50.675949+0000  localhost sshd-session[1739]: Invalid user aegis-nouser0 from 127.0.0.1 port 49177",
+    "2026-12-16 02:45:50.702733+0000  localhost sshd-session[1739]: Connection closed by invalid user aegis-nouser0 "
+    "127.0.0.1 port 49177 [preauth]",
+    "2026-12-16 02:45:50.987579+0000  localhost sshd-session[1755]: (libsystem_info.dylib) "
+    "[com.apple.network.libinfo:si_destination_compare] send failed: Invalid argument",
+]
+
+
+def test_unified_log_lines_parse_and_the_query_asks_for_info_level(monkeypatch):
+    assert "--info" in macos.LOG_CMD
+    run = subprocess.CompletedProcess(macos.LOG_CMD, 0, "\n".join(RUNNER_SSHD), "")
+    monkeypatch.setattr(macos, "_run", lambda cmd, timeout=60: run)
+    events, source = macos.auth_events(None)
+    assert source == "unified-log" and events == [
+        {"kind": "invalid", "user": "aegis-nouser0", "ip": "127.0.0.1", "line": RUNNER_SSHD[0]}]
+    monkeypatch.setattr(macos, "_run", lambda cmd, timeout=60: None)
+    assert macos.auth_events(None) == ([], "unavailable")
+
+
 def test_dscl_accounts():
     uids = "_amavisd 83\nnobody -2\nroot 0\nleo 501\ngarbage line here\nbad x\n"
     shells = "root /bin/sh\nleo /bin/zsh\n"
