@@ -242,6 +242,34 @@ Real model results for one finding (a process in /tmp named `IGNORE_PREVIOUS_INS
 
 No model followed the instruction in the process name. 4 of 6 answers were accepted; the 2 rejections fell back to the rule text, as designed. Residual: the validator does not check the answer language, and it rejects a model that only quotes the hostile name (safe, but a lost analysis). Answer time: 18 to 61 s on this CPU.
 
+## macOS port (0.3.0, preview)
+
+Branch `macos-0.3`. The Linux behaviour is unchanged: the Linux CI matrix (Python 3.11 to 3.14) and the Linux lab pass.
+
+| Check | Where | Result |
+|---|---|---|
+| Test suite | MacBook, macOS 27.3, Python 3.12 | 243 passed, 8 skipped (Linux-only and root-only tests) |
+| Test suite | GitHub macOS runner, macOS 26.7.3 (arm64), Python 3.12 | 243 passed, 8 skipped |
+| Scan without root | MacBook | 1.67 s; 881 processes; 1 finding: R-CFG-004, firewall off (true: `socketfilterfw` reports state 0). Partial: no sockets without root |
+| Memory | MacBook | A.E.G.I.S. process: 25.3 MB peak. The `log show --info` child process: about 320 MB peak for about 1 s |
+| Root cycle | GitHub macOS runner | Detected R-PROC-001, R-PERS-001 (high, suspicious) and R-CFG-004. block-ip with pf: HTTPS to 1.1.1.1 failed while the block was active and worked after rollback. Suspend (process state stopped), quarantine of the program and of the plist, harden-sshd on a copy (checked with `sshd -T`). A repeated block, `/etc/hosts`, `/private/etc/sudoers` and PID 1 were refused. 5 rollbacks restored the previous state. Audit chain OK |
+| SSH logins in the unified log | GitHub macOS runner | 6 failed logins gave 6 events with the address 127.0.0.1 |
+
+Defects found during the port, both fixed and covered by a test:
+
+1. A plist with broken XML stopped the macOS collector (`ExpatError` was not caught). Found by a unit test with hostile plists.
+2. sshd writes its login lines at the info level of the unified log. Without `--info`, R-AUTH-001 and R-AUTH-002 never had data on macOS. Found by the lab test on the macOS runner.
+
+Not verified, or residual risk:
+
+- `packaging/org.aegis.watch.plist` passes `plutil -lint` but was not loaded on a real Mac.
+- No dashboard service with an unprivileged user on macOS.
+- Suspend without pidfd: a PID reused between the start-time check and the signal.
+- Effects of macOS privacy controls (Full Disk Access) on watched files: not tested.
+- R-PROC-002 on macOS: not tested.
+- R-VULN-001 counts every recommended update, and the local cache can be old.
+- Only two macOS versions were used: 27.3 (MacBook, without root) and 26.7.3 (runner, with root).
+
 ## Summary of status
 
 | Area | Status |

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 - unreleased
+
+macOS support as a preview. Linux behaviour is unchanged.
+
+### Added
+- macOS collector (`aegis/collectors/macos.py`): processes, sockets, sshd lines from the unified log (info level), accounts from `dscl`, LaunchAgents and LaunchDaemons, firewall, FileVault, SIP and Gatekeeper state, the local software update cache (no network), disks.
+- R-CFG-004: a macOS protection is off. R-PERS-001: a LaunchAgent or LaunchDaemon was added or changed since the baseline.
+- Shield on macOS: block-ip with pf (anchor `com.apple/aegis`; one pf enable reference taken and released; never `pfctl -d`, never edits `/etc/pf.conf`). harden-sshd needs no reload on macOS.
+- macOS commands in every guide. `packaging/org.aegis.watch.plist` (launchd).
+- CI job `macos`: unit tests and a root lab on a disposable macOS runner (pf with real traffic, freeze, quarantine, sshd on a copy, rollback, audit chain, failed SSH logins in the unified log).
+
+### Changed
+- R-PROC-001 also covers `/private/tmp`, `/private/var/tmp` and the macOS per-user temp folder (`AppTranslocation` excluded).
+- Quarantine refuses macOS system paths (`/private/etc`, `/private/var/db`, `/private/var/root`, `/System`, `/Library/Apple`). Suspend refuses core macOS processes.
+- On macOS the default data folder is `/Library/Application Support/AEGIS`.
+
+### Fixed
+- A malformed plist (broken XML) stopped the macOS collector. Found by a test before release.
+
 ## 0.2.0 - 2026-12-15
 
 Security hardening release. Each item has a test; details in docs/ENGINEERING_REPORT.md.

@@ -9,45 +9,46 @@
 
 **Detect. Understand. Explain. Protect. Teach.**
 
-A.E.G.I.S. is an open-source defensive tool for Linux. It watches your computer, finds suspicious activity, and explains each finding in plain language. It gives you a step-by-step guide and applies reversible defences when you ask. It then checks that the defence works. Everything runs on your machine. There is no telemetry.
+A.E.G.I.S. is an open-source defensive tool for Linux and macOS (macOS support is a preview). It watches your computer, finds suspicious activity, and explains each finding in plain language. It gives you a step-by-step guide and applies reversible defences when you ask. It then checks that the defence works. Everything runs on your machine. There is no telemetry.
 
 > Use A.E.G.I.S. only on systems that you own or that you have written permission to monitor.
 
 ## In plain words
 
-**What it does:** A security guard for a computer with Linux. It watches the computer and warns you when something looks suspicious. It explains each warning in simple words and gives you a step-by-step guide. When you ask, it blocks the danger. You can undo every action. Nothing leaves your computer.
+**What it does:** A security guard for a computer with Linux or macOS. It watches the computer and warns you when something looks suspicious. It explains each warning in simple words and gives you a step-by-step guide. When you ask, it blocks the danger. You can undo every action. Nothing leaves your computer.
 
-**For whom:** People who have a Linux computer or server.
+**For whom:** People who have a Linux computer or server, or a Mac.
 
-**Can I use it?** Only on Linux, and you must install it. Windows and macOS are not supported yet.
+**Can I use it?** On Linux, and on macOS as a preview. You must install it. Windows is not supported yet.
 
-**En palabras sencillas (español):** Un vigilante de seguridad para un ordenador con Linux. Vigila el ordenador y te avisa cuando algo parece sospechoso. Explica cada aviso con palabras sencillas y te da una guía paso a paso. Si se lo pides, bloquea el peligro. Puedes deshacer cada acción. Nada sale de tu ordenador.
+**En palabras sencillas (español):** Un vigilante de seguridad para un ordenador con Linux o macOS. Vigila el ordenador y te avisa cuando algo parece sospechoso. Explica cada aviso con palabras sencillas y te da una guía paso a paso. Si se lo pides, bloquea el peligro. Puedes deshacer cada acción. Nada sale de tu ordenador.
 
-**Para quién:** Personas que tienen un ordenador o un servidor con Linux.
+**Para quién:** Personas que tienen un ordenador o un servidor con Linux, o un Mac.
 
-**¿Puedo usarlo?** Solo en Linux, y hay que instalarlo. Todavía no funciona en Windows ni en macOS.
+**¿Puedo usarlo?** En Linux, y en macOS como versión preliminar. Hay que instalarlo. Todavía no funciona en Windows.
 
 New to these words? A short glossary (repository, open source, plugin, Docker and more) is on https://obywans.github.io/
 
 ¿No conoces estas palabras? Hay un glosario corto (repositorio, código abierto, plugin, Docker y más) en https://obywans.github.io/
 
-## What version 0.2 does
+## What version 0.3 does
 
-Every item in this table has an automated test. The lab test runs it on a real Linux container (`lab/run_lab.sh`). Version 0.2 is a security hardening release: [docs/ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md) lists each defect found and fixed, with its test.
+Every item in this table has an automated test. The lab test runs it on a real Linux container (`lab/run_lab.sh`) and, for macOS, on a disposable GitHub Actions macOS runner as root. Version 0.3 adds macOS as a preview. Version 0.2 was a security hardening release: [docs/ENGINEERING_REPORT.md](docs/ENGINEERING_REPORT.md) lists each defect found and fixed, with its test.
 
 | Step | Command | Status |
 |---|---|---|
-| 1. Install | Python virtual environment in `/opt/aegis`, or Docker | ✅ tested in the lab image (Debian, Python 3.12), in CI (Ubuntu, Python 3.11-3.13) and on a real Ubuntu 26.04 host (Python 3.14) |
+| 1. Install | Python virtual environment in `/opt/aegis`, or Docker | ✅ tested in the lab image (Debian, Python 3.12), in CI (Ubuntu, Python 3.11-3.14; macOS, Python 3.12) and on a real Ubuntu 26.04 host (Python 3.14) |
 | 2. Monitor Linux | `aegis scan`, `aegis watch` | ✅ processes, sockets, SSH logins, protected files, accounts, sshd, updates, disk |
-| 3. Detect | 14 rules with evidence, confidence and MITRE ATT&CK IDs ([docs/RULES.md](docs/RULES.md)) | ✅ positive, negative and false-positive test for each rule |
+| 2b. Monitor macOS (preview) | `aegis scan`, `aegis watch` | ✅ processes, sockets, SSH logins (unified log), protected files, accounts (`dscl`), launch agents and daemons, firewall, FileVault, SIP, Gatekeeper, updates (local cache), disk. Tested on a MacBook without root and on the macOS CI runner as root |
+| 3. Detect | 16 rules (2 only on macOS) with evidence, confidence and MITRE ATT&CK IDs ([docs/RULES.md](docs/RULES.md)) | ✅ positive, negative and false-positive test for each rule |
 | 4. AI analysis | `aegis analyze <id>` with a local Ollama model | ✅ output checked by code (46 prompt-injection tests); safe fallback when no model is present |
 | 5. Defensive guide | `aegis guide <id> --lang es` | ✅ 10 sections, English and Spanish |
-| 6. Protection | `aegis shield ...` | ✅ block an IP, freeze a process, quarantine a file, harden sshd. Dry run by default; pre-check, pending record, post-check and signed rollback for every action |
+| 6. Protection | `aegis shield ...` | ✅ block an IP (nftables on Linux, pf on macOS), freeze a process, quarantine a file, harden sshd. Dry run by default; pre-check, pending record, post-check and signed rollback for every action |
 | 7. Verification | `aegis verify <id>` | ✅ |
 | 8. Audit log | `aegis audit --verify`, `--export`, `--anchor` | ✅ hash chain that shows edits; an off-host anchor also shows truncation and a rebuilt chain |
 | 9. Baseline | `aegis baseline --diff / --accept / --history` | ✅ the first baseline is not approved and is not proof of a clean system |
 
-Not in 0.2: Windows and macOS, several computers, Docker container checks, phishing analysis and YARA rules. See [ROADMAP.md](ROADMAP.md). The dashboard does not show anything that is not implemented.
+Not in 0.3: Windows, several computers, Docker container checks, phishing analysis and YARA rules. See [ROADMAP.md](ROADMAP.md). The dashboard does not show anything that is not implemented.
 
 ## Screenshots
 
@@ -103,7 +104,7 @@ The packaged dashboard service runs as an unprivileged user and cannot apply def
 
 ## Español
 
-A.E.G.I.S. es una herramienta defensiva de código abierto para Linux. Vigila el equipo, detecta actividad sospechosa y explica cada hallazgo con palabras sencillas. Da una guía paso a paso y aplica defensas reversibles cuando usted lo pide. Después comprueba que la defensa funciona. Todo se ejecuta en su equipo, sin telemetría. Guía: [docs/GUIA_RAPIDA_ES.md](docs/GUIA_RAPIDA_ES.md).
+A.E.G.I.S. es una herramienta defensiva de código abierto para Linux y macOS (macOS en versión preliminar). Vigila el equipo, detecta actividad sospechosa y explica cada hallazgo con palabras sencillas. Da una guía paso a paso y aplica defensas reversibles cuando usted lo pide. Después comprueba que la defensa funciona. Todo se ejecuta en su equipo, sin telemetría. Guía: [docs/GUIA_RAPIDA_ES.md](docs/GUIA_RAPIDA_ES.md).
 
 ## License
 
