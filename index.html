@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A.E.G.I.S. | obywans</title>
+<meta name="description" content="A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).">
+<meta property="og:title" content="A.E.G.I.S."><meta property="og:description" content="A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).">
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1d2733;--mut:#5b6b7b;--acc:#1f6feb;--line:#dde3ea;--code:#eef1f5}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1621;--card:#16212e;--ink:#e6edf3;--mut:#9fb0c0;--acc:#58a6ff;--line:#26384a;--code:#0b121b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--acc)}header{background:linear-gradient(135deg,#0f2b46,#1f4e79);color:#fff;padding:56px 20px 44px}
+.wrap{max-width:860px;margin:0 auto}h1.t{margin:0 0 8px;font-size:2.2rem}.tag{margin:0 0 22px;font-size:1.1rem;opacity:.9}
+.btn{display:inline-block;margin:0 10px 10px 0;padding:10px 18px;border-radius:6px;background:#fff;color:#0f2b46;text-decoration:none;font-weight:600}
+.btn.alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}
+main{padding:28px 20px 40px}article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 28px 24px}
+article img{max-width:100%;height:auto}pre,code{background:var(--code);border-radius:4px}code{padding:2px 5px;font-size:.92em}pre{padding:14px;overflow:auto}pre code{padding:0}
+table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+h2,h3{margin-top:1.8em}blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid var(--acc);color:var(--mut)}
+footer{max-width:860px;margin:0 auto;padding:0 20px 40px;color:var(--mut);font-size:.9rem}
+a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
+</style></head><body>
+<header><div class="wrap"><h1 class="t">A.E.G.I.S.</h1><p class="tag">A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).</p>
+<a class="btn" href="https://github.com/obywans/AEGIS">View on GitHub</a><a class="btn alt" href="https://github.com/obywans/AEGIS/releases/latest">Latest release</a><a class="btn alt" href="https://obywans.github.io/">All projects</a></div></header>
+<main><div class="wrap"><article>
+<p align="center"><img src="https://raw.githubusercontent.com/obywans/AEGIS/main/docs/img/banner.jpg" alt="A.E.G.I.S. banner" width="100%"></p>
+
+<h1 id="aegis">A.E.G.I.S.</h1>
+<p><strong>Autonomous Engine for Guarding Infrastructure &amp; Systems</strong></p>
+<p><a href="https://github.com/obywans/AEGIS/actions/workflows/ci.yml"><img src="https://github.com/obywans/AEGIS/actions/workflows/ci.yml/badge.svg" alt="CI" /></a> <a href="https://github.com/obywans/AEGIS/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-EUPL--1.2-blue" alt="License: EUPL-1.2" /></a></p>
+<p>A.E.G.I.S. is an open-source defensive tool for Linux and macOS (macOS is a preview). It watches one computer, reports suspicious activity and explains each finding in plain language. When you ask, it applies a defence that you can undo, and then checks that the defence works. Everything runs on your machine. A.E.G.I.S. sends no data to anyone.</p>
+<blockquote>
+<p>Use A.E.G.I.S. only on systems that you own or that you have written permission to monitor.</p>
+</blockquote>
+<h2 id="what-it-does">What it does</h2>
+<ol type="1">
+<li><strong>Watch.</strong> Read-only collectors look at processes, network sockets, SSH logins, protected files, accounts, sshd settings, sudo rules, pending updates and disk use.</li>
+<li><strong>Detect.</strong> 17 rules (2 for macOS only) report a finding with evidence, a confidence level and a MITRE ATT&amp;CK ID. See <a href="https://github.com/obywans/AEGIS/blob/main/docs/RULES.md">docs/RULES.md</a>.</li>
+<li><strong>Explain.</strong> <code>aegis guide &lt;id&gt;</code> gives a ten-section guide: what happened, the risk, the steps and how to undo them. An optional local AI model (Ollama) adds a short explanation. Code checks every answer from the model.</li>
+<li><strong>Protect.</strong> <code>aegis shield</code> can block an IP address, freeze a process, quarantine a file or harden sshd. Each action is a dry run until you add <code>--confirm</code>, and each action has a rollback.</li>
+<li><strong>Prove.</strong> <code>aegis verify &lt;id&gt;</code> checks that a defence works. <code>aegis audit --verify</code> shows whether anyone edited the audit log.</li>
+</ol>
+<p>Guides and reports come in English and Spanish (<code>--lang es</code>).</p>
+<h2 id="what-is-tested">What is tested</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Install</td>
+<td>Linux: Debian container (Python 3.12), CI on Ubuntu (Python 3.11 to 3.14) and a real Ubuntu 26.04 host (Python 3.14). macOS: CI runner and one MacBook (preview)</td>
+</tr>
+<tr>
+<td>Rules</td>
+<td>Every rule has a positive test, a negative test and a false-positive test</td>
+</tr>
+<tr>
+<td>AI safety</td>
+<td>46 prompt-injection tests. Without a model, A.E.G.I.S. falls back to its knowledge base</td>
+</tr>
+<tr>
+<td>Shield</td>
+<td>A lab as root on a real Linux container and on a macOS runner: block, freeze, quarantine, sshd hardening and rollback</td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td>A hash chain shows edits. An off-host anchor also shows truncation</td>
+</tr>
+</tbody>
+</table>
+<p>Not built yet: Windows, several computers, Docker container checks, phishing analysis and YARA rules. See <a href="https://github.com/obywans/AEGIS/blob/main/ROADMAP.md">ROADMAP.md</a>.</p>
+<h2 id="quick-start">Quick start</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/obywans/AEGIS.git <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> AEGIS</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> python3-venv     <span class="co"># Debian and Ubuntu. Fedora and RHEL already have it.</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> python3 <span class="at">-m</span> venv /opt/aegis</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> /opt/aegis/bin/pip install .</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> ln <span class="at">-sf</span> /opt/aegis/bin/aegis /usr/local/bin/aegis</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> aegis scan                          <span class="co"># the first scan records a baseline that is not yet approved</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> aegis findings</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> aegis guide <span class="op">&lt;</span>finding-id<span class="op">&gt;</span></span></code></pre></div>
+<p>For the dashboard and continuous monitoring, follow <a href="https://github.com/obywans/AEGIS/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>. For AI explanations, install <a href="https://ollama.com">Ollama</a> and run <code>ollama pull llama3.2:3b</code>.</p>
+<p>To try A.E.G.I.S. without risk, run the isolated lab: <code>./lab/run_lab.sh</code>.</p>
+<h2 id="how-it-works">How it works</h2>
+<pre><code> WATCH (collectors, read only) -&gt; DETECT (rules) -&gt; INTELLIGENCE (AI explains, has no power)
+                                      |                      |
+                                      v                      v
+                                STORAGE + AUDIT  &lt;-  GUIDE (steps, risks, recovery)
+                                      ^
+                SHIELD (root command line only, dry run first, undo, verify)</code></pre>
+<p>The dashboard service runs as an unprivileged user and cannot apply defences. The AI module has no tools and cannot run commands. Log text can contain an attacker's instructions, so the module treats it as data and rejects any answer that cites missing evidence or contains a command. See <a href="https://github.com/obywans/AEGIS/blob/main/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>.</p>
+<h2 id="documentation">Documentation</h2>
+<ul>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/docs/INSTALL.md">Installation</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/docs/USER_GUIDE.md">User guide</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/docs/RULES.md">Detection rules</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/docs/ARCHITECTURE.md">Architecture and security design</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/docs/DECISIONS.md">Design decisions</a> and <a href="https://github.com/obywans/AEGIS/blob/main/docs/ENGINEERING_REPORT.md">engineering report</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/ROADMAP.md">Roadmap</a> and <a href="https://github.com/obywans/AEGIS/blob/main/CHANGELOG.md">changelog</a></li>
+<li><a href="https://github.com/obywans/AEGIS/blob/main/SECURITY.md">Security policy</a>, <a href="https://github.com/obywans/AEGIS/blob/main/CONTRIBUTING.md">contributing</a> and <a href="https://github.com/obywans/AEGIS/blob/main/CODE_OF_CONDUCT.md">code of conduct</a></li>
+</ul>
+<h2 id="licence">Licence</h2>
+<p><a href="https://github.com/obywans/AEGIS/blob/main/LICENSE">EUPL-1.2</a>, the open-source licence of the European Union. The reasons are in <a href="https://github.com/obywans/AEGIS/blob/main/docs/DECISIONS.md">docs/DECISIONS.md</a>.</p>
+</article></div></main>
+<footer>Licence: European Union Public License 1.2. Source and issues: <a href="https://github.com/obywans/AEGIS">github.com/obywans/AEGIS</a>. Published by <a href="https://github.com/obywans">obywans</a>.</footer>
+</body></html>
