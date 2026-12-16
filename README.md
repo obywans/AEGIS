@@ -76,3 +76,5 @@ The dashboard service runs as an unprivileged user and cannot apply defences. Th
 ## Licence
 
 [EUPL-1.2](LICENSE), the open-source licence of the European Union. The reasons are in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+Pages automation test marker 20261216.
