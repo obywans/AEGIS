@@ -171,6 +171,8 @@ print(json.dumps(out))
 def test_passwordless_sudo_rule_is_reported(tmp_path):
     """R-CFG-005 on a real sudoers.d file read as root, with a private data folder."""
     rule = Path("/etc/sudoers.d/90-lab-test")
+    made = not rule.parent.exists()  # the slim lab image has no sudo, so no folder
+    rule.parent.mkdir(exist_ok=True)
     rule.write_text("labuser ALL=(ALL) NOPASSWD: ALL\n")
     rule.chmod(0o440)
     env = {**os.environ, "AEGIS_HOME": str(tmp_path / "data")}
@@ -181,6 +183,8 @@ def test_passwordless_sudo_rule_is_reported(tmp_path):
         assert [h["entity"]["who"] for h in hits] == ["labuser"] and hits[0]["severity"] == "low"
     finally:
         rule.unlink()
+        if made:
+            rule.parent.rmdir()
 
 
 def test_privilege_separation_with_real_users():
