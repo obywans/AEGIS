@@ -104,5 +104,20 @@
   "name": "Modify Authentication Process: Pluggable Authentication Modules",
   "tactic": "Credential Access",
   "url": "https://attack.mitre.org/techniques/T1556/003/"
+ },
+ "T1552.001": {
+  "name": "Unsecured Credentials: Credentials In Files",
+  "tactic": "Credential Access",
+  "url": "https://attack.mitre.org/techniques/T1552/001/"
+ },
+ "T1213": {
+  "name": "Data from Information Repositories",
+  "tactic": "Collection",
+  "url": "https://attack.mitre.org/techniques/T1213/"
+ },
+ "T1005": {
+  "name": "Data from Local System",
+  "tactic": "Collection",
+  "url": "https://attack.mitre.org/techniques/T1005/"
  }
 }

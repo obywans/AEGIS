@@ -17,6 +17,9 @@ DEFAULT_WATCH_MACOS = [
     "/etc/sudoers", "/etc/ssh/sshd_config", "/etc/pam.d/sudo", "/etc/pam.d/sshd", "/etc/hosts", "/etc/crontab",
     "/var/root/.ssh/authorized_keys", "/etc/passwd", "/etc/group",
 ]
+# Folders that a web server usually serves. R-DATA-001 looks here for files that should not be public.
+DEFAULT_WEB_ROOTS = ["/var/www", "/srv/www", "/srv/http", "/usr/share/nginx/html"]
+DEFAULT_WEB_ROOTS_MACOS = ["/Library/WebServer/Documents", "/opt/homebrew/var/www", "/usr/local/var/www"]
 IS_MAC = platform.system() == "Darwin"
 
 
@@ -34,6 +37,7 @@ class Config:
     data_dir: Path = Path("/Library/Application Support/AEGIS" if IS_MAC else "/var/lib/aegis")
     watch_paths: list[str] = field(default_factory=lambda: list(DEFAULT_WATCH_MACOS if IS_MAC else DEFAULT_WATCH))
     auth_logs: list[str] = field(default_factory=lambda: ["/var/log/auth.log", "/var/log/secure"])
+    web_roots: list[str] = field(default_factory=lambda: list(DEFAULT_WEB_ROOTS_MACOS if IS_MAC else DEFAULT_WEB_ROOTS))
     bruteforce_threshold: int = 5
     ioc_file: Path | None = None
     llm: LLMConfig = field(default_factory=LLMConfig)
@@ -49,7 +53,7 @@ def load(path: str | None = None) -> Config:
     p = Path(path)
     if p.is_file():
         raw = tomllib.loads(p.read_text())
-        for key in ("watch_paths", "auth_logs", "bruteforce_threshold"):
+        for key in ("watch_paths", "auth_logs", "bruteforce_threshold", "web_roots"):
             if key in raw:
                 setattr(cfg, key, raw[key])
         if "data_dir" in raw:

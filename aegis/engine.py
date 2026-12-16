@@ -53,7 +53,7 @@ def accept_baseline(cfg, store, actor: str = "cli", snap: dict | None = None) ->
         raise PermissionError("accepting the baseline needs root: a partial view would hide real changes later")
     base = detect.make_baseline(snap) | {"approved": True, "approved_by": actor, "approved_at": time.time()}
     store.set_system_baseline(base, actor, "approved")
-    store.audit(actor, "baseline.accept", {"files": len(base["files"]), "listeners": base["listeners"],
+    store.audit(actor, "baseline.accept", {"files": len(snap["files"]), "listeners": base["listeners"],
                                            "uid0": base["uid0"]})
     return base
 

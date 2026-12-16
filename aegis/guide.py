@@ -261,6 +261,39 @@ KB: dict[str, dict] = {
         "recovery": T("Take a snapshot or backup before you upgrade.", "Haga una instantánea o copia antes de actualizar."),
         "verify": "sudo aegis scan",
     },
+    "R-DATA-001": {
+        "simple": T("A file or folder that can give away data sits inside a folder that a web server usually serves "
+                    "(a secret or key file, a source repository, or a backup). If the server publishes it, anyone on the "
+                    "internet can download it. AEGIS read only the name, never the content, and cannot tell if the server "
+                    "really publishes it.",
+                    "Un archivo o carpeta que puede revelar datos está dentro de una carpeta que un servidor web suele publicar "
+                    "(un archivo de secretos o claves, un repositorio de código o una copia de seguridad). Si el servidor lo "
+                    "publica, cualquiera en internet puede descargarlo. AEGIS solo leyó el nombre, nunca el contenido, y no "
+                    "puede saber si el servidor lo publica de verdad."),
+        "consequences": T("An attacker can download passwords, keys, source code or documents without breaking into anything.",
+                          "Un atacante puede descargar contraseñas, claves, código o documentos sin romper nada."),
+        "steps": [
+            (T("Look at the file: owner, size and date.", "Mire el archivo: propietario, tamaño y fecha."),
+             "ls -ld {path}", T("No risk: read only.", "Sin riesgo: solo lectura."), "low", None),
+            (T("Search the web server logs for requests to this name. A download means the data is already out.",
+               "Busque en los registros del servidor web peticiones a este nombre. Una descarga significa que los datos ya salieron."),
+             "sudo grep -rF \"$(basename {path})\" /var/log/nginx /var/log/apache2 /var/log/httpd 2>/dev/null | head",
+             T("No risk: read only. The log folders can differ on your system.",
+               "Sin riesgo: solo lectura. Las carpetas de registros pueden variar en su sistema."), "low", None),
+            (T("Move the item out of the web folder into a private folder.",
+               "Mueva el elemento fuera de la carpeta web a una carpeta privada."),
+             "sudo mkdir -p -m 700 /var/lib/aegis/exposed && sudo mv {path} /var/lib/aegis/exposed/",
+             T("The website can break if it needs this item. Keep the new place to restore it.",
+               "El sitio web puede fallar si necesita este elemento. Anote el nuevo lugar para restaurarlo."), "medium", None),
+            (T("If the item holds passwords or keys, change them now, even if the logs show no download.",
+               "Si el elemento contiene contraseñas o claves, cámbielas ahora, aunque los registros no muestren descargas."),
+             "", T("Changing a secret can stop the services that use it. Plan the change.",
+                   "Cambiar un secreto puede detener los servicios que lo usan. Planifique el cambio."), "medium", None),
+        ],
+        "recovery": T("Move the item back with sudo mv from /var/lib/aegis/exposed/.",
+                      "Devuelva el elemento con sudo mv desde /var/lib/aegis/exposed/."),
+        "verify": "test ! -e {path} && echo removed",
+    },
     "R-RES-001": {
         "simple": T("A disk is almost full. Logs and updates can fail.", "Un disco está casi lleno. Los registros y las actualizaciones pueden fallar."),
         "consequences": T("Security logs stop and services crash.", "Los registros de seguridad se detienen y los servicios fallan."),

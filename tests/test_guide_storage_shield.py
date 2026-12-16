@@ -20,7 +20,8 @@ def test_every_rule_has_a_complete_guide_in_both_languages():
             "R-CFG-002": {"setting": "x"}, "R-CFG-003": {"path": "/etc/passwd"}, "R-VULN-001": {"updates": "apt"},
             "R-CFG-005": {"who": "ana", "file": "/etc/sudoers.d/90-ana"},
             "R-RES-001": {"mount": "/"}, "R-CFG-004": {"setting": "firewall"},
-            "R-PERS-001": {"path": "/Library/LaunchDaemons/x.plist"}}
+            "R-PERS-001": {"path": "/Library/LaunchDaemons/x.plist"},
+            "R-DATA-001": {"path": "/var/www/html/.env"}}
     assert set(ents) == set(KB)
     for rule, ent in ents.items():
         for lang in ("en", "es"):
