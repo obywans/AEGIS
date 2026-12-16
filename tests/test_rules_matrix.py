@@ -66,6 +66,9 @@ CASES = {
                   dict(sshd=None), "absent"),
     "R-CFG-003": (dict(files={**snapshot()["files"], "/etc/passwd": fstate("0o666")}), dict(),
                   dict(files={**snapshot()["files"], "/etc/hosts": fstate("0o666")}), "absent"),
+    # a short command list with NOPASSWD is not a finding; an unreadable sudoers file (None) is not evidence
+    "R-CFG-005": (dict(sudo_rules=[{"who": "ana", "file": "/etc/sudoers.d/90-ana", "rule": "ana ALL=(ALL) NOPASSWD: ALL"}]),
+                  dict(sudo_rules=[]), dict(sudo_rules=None), "absent"),
     "R-VULN-001": (dict(updates={"manager": "apt", "total": 3, "security": 2, "security_packages": ["openssl"], "note": ""}),
                    dict(), dict(updates=None), "absent"),
     "R-RES-001": (dict(resources={**DISK, "disks": [{"mount": "/", "percent": 95}]}), dict(),

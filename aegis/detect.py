@@ -182,6 +182,12 @@ def _sshd(snap):
                       ["T1078"])
 
 
+def _sudo(snap):
+    for r in snap.get("sudo_rules") or []:
+        yield Finding("R-CFG-005", f"Sudo gives root without a password to {r['who']}", "low", 0.9, "misconfiguration",
+                      {"who": r["who"], "file": r["file"]}, [Evidence("sudoers", r)], ["T1548.003"])
+
+
 def _macos_security(snap):
     for name, state in (snap.get("macos_security") or {}).items():
         if state != "off" or name not in MAC_SETTINGS:
@@ -238,7 +244,7 @@ def load_iocs(path) -> set[str]:
 def run(snap: dict, baseline: dict | None, cfg, iocs: set[str] | None = None) -> list[Finding]:
     out: list[Finding] = []
     for gen in (_auth(snap, cfg), _processes(snap), _listeners(snap, baseline), _iocs(snap, iocs or set()),
-                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _updates(snap), _resources(snap),
+                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _sudo(snap), _updates(snap), _resources(snap),
                 _macos_security(snap), _launch_items(snap, baseline)):
         out.extend(gen)
     return out

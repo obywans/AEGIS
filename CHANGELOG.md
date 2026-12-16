@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-16
+
+Found by a real installation on an Ubuntu 26.04 host. Linux and macOS behaviour is otherwise unchanged.
+
+### Added
+- R-CFG-005: a sudo rule gives a user or group root without a password (`NOPASSWD` with the command `ALL`). Linux only. The collector reads `/etc/sudoers` and `/etc/sudoers.d` as root. The rule has a guide, a positive, a negative and a false-positive test, and a lab test with a real sudoers file.
+
+### Fixed
+- `AEGIS_HOME` now wins over `data_dir` in the config file. Before, a copy of `config.example.toml` made the variable useless, so a test run could write to the real data folder.
+- INSTALL.md: the dashboard port is now explained. It appears as a new listening port when the baseline was recorded before the dashboard started. The group-access step now applies to every install that ran a root scan first.
+
 ## 0.3.0 - 2026-12-16
 
 macOS support as a preview. Linux behaviour is unchanged.

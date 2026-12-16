@@ -243,6 +243,55 @@ def resources() -> dict:
             "load": os.getloadavg(), "disks": disks}
 
 
+_SUDO_TAGS = re.compile(r"^((?:[A-Z_]+:\s*)+)(.*)$")
+_SUDO_SKIP = ("Defaults", "User_Alias", "Runas_Alias", "Host_Alias", "Cmnd_Alias")
+
+
+def parse_sudoers(text: str) -> list[dict]:
+    """Sudo rules that give root without a password: the tag NOPASSWD with the command ALL. root is ignored."""
+    found = []
+    for raw in re.sub(r"\\\n", " ", text).splitlines():
+        line = re.split(r"\s#", raw.strip(), maxsplit=1)[0].strip()
+        if not line or line[0] in "#@" or line.startswith(_SUDO_SKIP) or "=" not in line:
+            continue
+        left, right = line.split("=", 1)
+        parts = left.strip().rsplit(None, 1)
+        if len(parts) != 2:
+            continue
+        who, nopass = parts[0].strip(), False
+        for seg in right.split(","):
+            seg = re.sub(r"^\s*\([^)]*\)\s*", "", seg)
+            m = _SUDO_TAGS.match(seg.strip())
+            tags, cmd = (m.group(1), m.group(2)) if m else ("", seg.strip())
+            for tag in re.findall(r"([A-Z_]+):", tags):
+                if tag == "NOPASSWD":
+                    nopass = True
+                elif tag == "PASSWD":
+                    nopass = False
+            if nopass and cmd.strip() == "ALL" and who != "root":
+                found.append({"who": clean(who, 64), "rule": clean(line, 200)})
+                break
+    return found
+
+
+def sudo_rules() -> list[dict] | None:
+    """Rules from /etc/sudoers and /etc/sudoers.d. None when no file can be read (not root): then there is no finding."""
+    rules: list[dict] = []
+    readable = False
+    for p in ["/etc/sudoers"] + sorted(glob.glob("/etc/sudoers.d/*"))[:100]:
+        base = os.path.basename(p)
+        if p != "/etc/sudoers" and ("." in base or base.endswith("~")):
+            continue  # sudo ignores these names
+        try:
+            with open(p, "rb") as fh:
+                text = fh.read(256 * 1024).decode("utf-8", "replace")
+        except OSError:
+            continue
+        readable = True
+        rules.extend({**r, "file": p} for r in parse_sudoers(text))
+    return rules if readable else None
+
+
 def collect(cfg) -> dict:
     t0 = time.time()
     events, auth_source = auth_events(cfg)
@@ -262,6 +311,7 @@ def collect(cfg) -> dict:
         "empty_passwords": empty,
         "sshd": sshd_config(),
         "updates": pending_updates(),
+        "sudo_rules": sudo_rules(),
     }
     snap["collect_seconds"] = round(time.time() - t0, 2)
     return snap
