@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +12,12 @@ DEFAULT_WATCH = [
     "/etc/passwd", "/etc/shadow", "/etc/group", "/etc/sudoers", "/etc/ssh/sshd_config",
     "/etc/crontab", "/etc/ld.so.preload", "/root/.ssh/authorized_keys", "/etc/hosts",
 ]
+# macOS: accounts live in Directory Services; root's home is /var/root; launchd items are watched separately
+DEFAULT_WATCH_MACOS = [
+    "/etc/sudoers", "/etc/ssh/sshd_config", "/etc/pam.d/sudo", "/etc/pam.d/sshd", "/etc/hosts", "/etc/crontab",
+    "/var/root/.ssh/authorized_keys", "/etc/passwd", "/etc/group",
+]
+IS_MAC = platform.system() == "Darwin"
 
 
 @dataclass
@@ -24,8 +31,8 @@ class LLMConfig:
 
 @dataclass
 class Config:
-    data_dir: Path = Path("/var/lib/aegis")
-    watch_paths: list[str] = field(default_factory=lambda: list(DEFAULT_WATCH))
+    data_dir: Path = Path("/Library/Application Support/AEGIS" if IS_MAC else "/var/lib/aegis")
+    watch_paths: list[str] = field(default_factory=lambda: list(DEFAULT_WATCH_MACOS if IS_MAC else DEFAULT_WATCH))
     auth_logs: list[str] = field(default_factory=lambda: ["/var/log/auth.log", "/var/log/secure"])
     bruteforce_threshold: int = 5
     ioc_file: Path | None = None

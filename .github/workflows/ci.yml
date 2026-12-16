@@ -21,6 +21,21 @@ jobs:
       - run: mypy aegis
       - name: Tests with coverage (fails under 80 %)
         run: pytest -q --cov=aegis --cov-report=term
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - name: Tests on macOS (includes a real read-only snapshot of the runner)
+        run: pytest -q
+      - name: Real defences on the disposable runner (root, pf, SIGSTOP, quarantine, sshd copy)
+        run: |
+          sudo -n true
+          sudo -E env AEGIS_MAC_LAB=1 "$(which python)" -m pytest -q -p no:cacheprovider -rA -s tests/lab/test_macos_lab.py | tee mac-lab.txt
+          grep -q "2 passed" mac-lab.txt
   audit:
     runs-on: ubuntu-latest
     steps:

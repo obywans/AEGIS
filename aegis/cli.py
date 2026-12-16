@@ -134,7 +134,7 @@ def cmd_shield(a, cfg, store):
         if a.action == "rollback":
             return _print(shield.rollback(store, a.target_id, _actor()), True)
         if a.action == "block-ip":
-            plan = shield.plan_block_ip(a.ip, a.allow_private)
+            plan = shield.plan_block_ip(a.ip, a.allow_private, cfg.data_dir)
         elif a.action == "suspend":
             plan = shield.plan_suspend(a.pid)
         elif a.action == "quarantine":
