@@ -123,20 +123,27 @@ def test_macos_defensive_cycle(tmp_path):
 def test_macos_sshd_failures_reach_the_unified_log():
     """Evidence for R-AUTH-001 on macOS: do failed SSH logins appear in the unified log with their address?"""
     from aegis.collectors import macos
-    subprocess.run(["launchctl", "enable", "system/com.openssh.sshd"], capture_output=True)
-    subprocess.run(["launchctl", "bootstrap", "system", "/System/Library/LaunchDaemons/ssh.plist"], capture_output=True)
+    diag = {"enable": subprocess.run(["launchctl", "enable", "system/com.openssh.sshd"], capture_output=True,
+                                     text=True).stderr[-200:],
+            "bootstrap": subprocess.run(["launchctl", "bootstrap", "system", "/System/Library/LaunchDaemons/ssh.plist"],
+                                        capture_output=True, text=True).stderr[-200:]}
     try:
         time.sleep(2)
+        diag["port22"] = subprocess.run(["lsof", "-nP", "-iTCP:22", "-sTCP:LISTEN"], capture_output=True, text=True).stdout[-300:]
         for i in range(6):
-            subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5",
-                            "-o", "UserKnownHostsFile=/dev/null", f"aegis-nouser{i}@127.0.0.1", "true"],
-                           capture_output=True, timeout=30)
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=5",
+                                "-o", "UserKnownHostsFile=/dev/null", f"aegis-nouser{i}@127.0.0.1", "true"],
+                               capture_output=True, text=True, timeout=30)
+            diag["ssh_client"] = r.stderr[-300:]
         time.sleep(3)
-        raw = subprocess.run(macos.LOG_CMD[:3] + ["10m"] + macos.LOG_CMD[4:], capture_output=True, text=True).stdout
-        lines = [ln for ln in raw.splitlines() if "aegis-nouser" in ln]
+        raw = subprocess.run(["/usr/bin/log", "show", "--last", "10m", "--style", "syslog", "--info", "--debug",
+                              "--predicate", 'process BEGINSWITH "sshd"'], capture_output=True, text=True).stdout
+        diag["sshd_log_tail"] = raw.splitlines()[-25:]
+        lines = [ln for ln in raw.splitlines() if "aegis-nouser" in ln or "127.0.0.1" in ln]
         events, source = macos.auth_events(None)
-        print("MAC-SSHD-LOG " + json.dumps({"lines": lines[:3], "events": len(events), "source": source}))
-        assert lines, "sshd wrote no line for the failed logins"
+        diag.update(matching=lines[:5], events=len(events), source=source)
+        print("MAC-SSHD-LOG " + json.dumps(diag, indent=1))
+        assert lines, "sshd wrote no line with the user or the address of the failed logins"
         assert any(e.get("ip") == "127.0.0.1" for e in events), lines[:3]
     finally:
         subprocess.run(["launchctl", "bootout", "system/com.openssh.sshd"], capture_output=True)
