@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aegis-defense"
-version = "0.4.0"
+version = "0.5.0"
 description = "A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first defensive monitoring, detection, explanation and guided response for Linux."
 readme = "README.md"
 license = "EUPL-1.2"
