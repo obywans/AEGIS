@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- R-DATA-001: a secret or key file, a source repository or a backup sits inside a folder that a web server usually serves. AEGIS reads names, sizes and modes only, never the content, and does not follow links. Folders are set with `web_roots` in the config. The rule gives data-leak exposure a place in the scan: it can warn about the kind of mistake that lets someone download documents from a server. It does not detect an attack in progress, and it cannot say if the web server really publishes the file. It has a guide in English and Spanish, a positive, a negative and a false-positive test, and collector tests.
+- R-DATA-001: a secret or key file, a source repository or a backup sits inside a folder that a web server usually serves. AEGIS reads names, sizes and modes only, never the content, and does not follow links. Folders are set with `web_roots` in the config. The rule gives data-leak exposure a place in the scan: it can warn about the kind of mistake that lets someone download documents from a server. It does not detect an attack in progress, and it cannot say if the web server really publishes the file. It has a guide, a positive, a negative and a false-positive test, and collector tests.
 
 ## 0.4.0 - 2026-12-16
 
