@@ -37,7 +37,7 @@ Do these steps once. They create the `aegis` user and a shared data folder (grou
 ```sh
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin aegis
 sudo install -d -m 2770 -o root -g aegis /var/lib/aegis
-# Upgrade from 0.1 only: give the group access to the files that exist
+# Only if you already ran "aegis scan" or "aegis serve" as root: give the group access to the files that exist
 sudo chgrp aegis /var/lib/aegis/aegis.db /var/lib/aegis/token
 sudo chmod 0660 /var/lib/aegis/aegis.db && sudo chmod 0640 /var/lib/aegis/token
 ```
@@ -52,6 +52,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now aegis-watch aegis-web
 sudo cat /var/lib/aegis/token     # dashboard token
 ```
+
+The dashboard listens on port 8742, and a baseline that was recorded before the dashboard started does not know this port. The first scan after the start then reports it as a new listening port (R-NET-001, low). Review the finding, then run `sudo aegis baseline --accept`.
 
 The scan button of the dashboard puts a request in the database. `aegis-watch` runs it within 5 seconds.
 

@@ -228,6 +228,27 @@ KB: dict[str, dict] = {
                       "Restaure el modo anterior con chmod si una herramienta falla."),
         "verify": "stat -c '%a %n' {path}",
     },
+    "R-CFG-005": {
+        "simple": T("A sudo rule lets {who} become root without typing a password.",
+                    "Una regla de sudo permite a {who} convertirse en root sin escribir contraseña."),
+        "consequences": T("Anyone who takes over this account gets full control of the computer at once.",
+                          "Quien tome el control de esta cuenta obtiene el control total del equipo de inmediato."),
+        "steps": [
+            (T("Open the rule in the sudo editor. Keep a second root session open while you edit.",
+               "Abra la regla en el editor de sudo. Mantenga abierta una segunda sesión de root mientras edita."),
+             "sudo visudo -f {file}",
+             T("visudo checks the syntax before it saves. A broken rule can still lock you out of sudo.",
+               "visudo comprueba la sintaxis antes de guardar. Una regla rota puede dejarle sin sudo."), "medium", None),
+            (T("Replace NOPASSWD: ALL with a short list of commands, or remove NOPASSWD.",
+               "Cambie NOPASSWD: ALL por una lista corta de órdenes, o quite NOPASSWD."),
+             "sudo visudo -c",
+             T("Scripts that call sudo without a password stop working. Test them first.",
+               "Los scripts que llaman a sudo sin contraseña dejan de funcionar. Pruébelos antes."), "medium", None),
+        ],
+        "recovery": T("Restore the old line with visudo, from the second root session.",
+                      "Restaure la línea anterior con visudo, desde la segunda sesión de root."),
+        "verify": "sudo grep -rn NOPASSWD /etc/sudoers /etc/sudoers.d",
+    },
     "R-VULN-001": {
         "simple": T("Security fixes are available but not installed.", "Hay correcciones de seguridad disponibles sin instalar."),
         "consequences": T("Known holes stay open. Attackers use public exploits for them.",
@@ -353,12 +374,12 @@ MAC_FIX: dict[str, dict[str, Any]] = {
 def _values(f: dict, family: str) -> dict:
     """Return shell-safe values. Untrusted strings are validated or quoted, never used raw."""
     e = f["entity"]
-    v = {"fid": f["id"], "ip": "", "pid": "", "path": "", "exe": "", "user": "", "port": "", "mount": "", "setting": ""}
+    v = {"fid": f["id"], "ip": "", "pid": "", "path": "", "exe": "", "user": "", "port": "", "mount": "", "setting": "", "file": "", "who": ""}
     if "ip" in e:
         v["ip"] = str(ipaddress.ip_address(e["ip"]))
     if "pid" in e:
         v["pid"] = str(int(e["pid"]))
-    for k in ("path", "exe", "user", "mount"):
+    for k in ("path", "exe", "user", "mount", "file", "who"):
         if k in e:
             v[k] = shlex.quote(str(e[k]).removesuffix(" (deleted)"))
     if "listener" in e:

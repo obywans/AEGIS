@@ -18,6 +18,7 @@ def test_every_rule_has_a_complete_guide_in_both_languages():
             "R-NET-001": {"listener": "tcp/4444"}, "R-NET-002": {"ip": "192.0.2.1"}, "R-FIM-001": {"path": "/etc/crontab"},
             "R-ACC-001": {"user": "toor"}, "R-ACC-002": {"user": "g"}, "R-CFG-001": {"setting": "x"},
             "R-CFG-002": {"setting": "x"}, "R-CFG-003": {"path": "/etc/passwd"}, "R-VULN-001": {"updates": "apt"},
+            "R-CFG-005": {"who": "ana", "file": "/etc/sudoers.d/90-ana"},
             "R-RES-001": {"mount": "/"}, "R-CFG-004": {"setting": "firewall"},
             "R-PERS-001": {"path": "/Library/LaunchDaemons/x.plist"}}
     assert set(ents) == set(KB)

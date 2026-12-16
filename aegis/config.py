@@ -46,8 +46,6 @@ class Config:
 def load(path: str | None = None) -> Config:
     path = path or os.environ.get("AEGIS_CONFIG", "/etc/aegis/config.toml")
     cfg = Config()
-    if os.environ.get("AEGIS_HOME"):
-        cfg.data_dir = Path(os.environ["AEGIS_HOME"])
     p = Path(path)
     if p.is_file():
         raw = tomllib.loads(p.read_text())
@@ -60,5 +58,7 @@ def load(path: str | None = None) -> Config:
             cfg.ioc_file = Path(raw["ioc_file"])
         for k, v in raw.get("llm", {}).items():
             setattr(cfg.llm, k, v)
+    if os.environ.get("AEGIS_HOME"):  # the environment wins over the file, so a test folder never touches the real data
+        cfg.data_dir = Path(os.environ["AEGIS_HOME"])
     cfg.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     return cfg
