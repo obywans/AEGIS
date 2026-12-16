@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- A.E.G.I.S. monitor for macOS (root). Install: see docs/INSTALL.md, section macOS. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.aegis.watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/aegis/bin/aegis</string>
+    <string>watch</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/Library/Logs/aegis-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Library/Logs/aegis-watch.log</string>
+</dict>
+</plist>

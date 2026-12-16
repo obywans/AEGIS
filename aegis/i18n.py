@@ -10,7 +10,7 @@ S = {
         "baseline_unapproved": "Baseline recorded automatically and not approved. It is not proof that this system is clean.",
         "baseline_error": "Baseline problem", "too_many": "Too many failed attempts. Wait one minute.",
         "warn": "Attention: open high or critical findings", "unknown": "No scan yet", "scan_now": "Scan now",
-        "last_scan": "Last scan", "devices": "Devices", "device_note": "This version monitors this Linux computer. "
+        "last_scan": "Last scan", "devices": "Devices", "device_note": "This version monitors this computer only. "
         "Several computers and networks are on the roadmap.", "open": "Open", "severity": "Severity",
         "confidence": "Confidence", "classification": "Type", "status_col": "Status", "evidence": "Evidence",
         "analysis": "Analysis", "guide": "Defensive guide", "run_analysis": "Explain with AI",
@@ -38,7 +38,7 @@ S = {
         "baseline_error": "Problema con la línea base", "too_many": "Demasiados intentos fallidos. Espere un minuto.",
         "warn": "Atención: hay hallazgos altos o críticos abiertos", "unknown": "Todavía no hay análisis",
         "scan_now": "Analizar ahora", "last_scan": "Último análisis", "devices": "Dispositivos",
-        "device_note": "Esta versión supervisa este ordenador Linux. Varios ordenadores y redes están en la hoja de ruta.",
+        "device_note": "Esta versión supervisa solo este ordenador. Varios ordenadores y redes están en la hoja de ruta.",
         "open": "Abiertos", "severity": "Gravedad", "confidence": "Confianza", "classification": "Tipo",
         "status_col": "Estado", "evidence": "Evidencias", "analysis": "Análisis", "guide": "Guía defensiva",
         "run_analysis": "Explicar con IA", "analysis_rules": "Explicación de la base de conocimiento (sin modelo de IA)",

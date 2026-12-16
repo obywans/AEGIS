@@ -1,6 +1,6 @@
 # Guía rápida
 
-A.E.G.I.S. vigila un ordenador Linux, detecta problemas de seguridad y explica cada uno con palabras sencillas.
+A.E.G.I.S. vigila un ordenador Linux o un Mac (macOS en versión preliminar), detecta problemas de seguridad y explica cada uno con palabras sencillas.
 
 > Use A.E.G.I.S. solo en sistemas propios o con permiso escrito.
 
@@ -13,6 +13,8 @@ sudo python3 -m venv /opt/aegis
 sudo /opt/aegis/bin/pip install .
 sudo ln -sf /opt/aegis/bin/aegis /usr/local/bin/aegis
 ```
+
+En macOS no use `apt-get`. Instale antes Python 3.11 o posterior (python.org o Homebrew). Los pasos de macOS están en [INSTALL.md](INSTALL.md#macos-preview).
 
 ## Usar
 

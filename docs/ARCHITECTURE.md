@@ -4,7 +4,7 @@
 
 | Module | File | Job | Can change the system? |
 |---|---|---|---|
-| WATCH | `aegis/collectors/linux.py` | Reads processes, sockets, auth logs, file hashes, accounts, sshd settings, pending updates, CPU, memory and disk | No |
+| WATCH | `aegis/collectors/linux.py`, `aegis/collectors/macos.py` (preview) | Reads processes, sockets, auth logs, file hashes, accounts, sshd settings, pending updates, CPU, memory and disk | No |
 | DETECT | `aegis/detect.py` | Applies deterministic rules to a snapshot. Each finding has evidence, a severity, a confidence and ATT&CK IDs | No |
 | INTELLIGENCE | `aegis/intelligence.py` | Explains a finding in plain language with a local model | No |
 | GUIDE | `aegis/guide.py` | Builds a 10-section guide in English or Spanish | No |
@@ -70,7 +70,7 @@ Rollback checks the stored action before it acts:
 
 Limits per action:
 - **block-ip:** no loopback, unspecified or multicast addresses. Private addresses need `--allow-private`. The block is not kept after a reboot.
-- **suspend:** refuses PID 1, kernel threads, its own parent processes (your shell or session), the main `sshd` and core system services (`systemd*`, `dbus`, `polkitd`...). On Linux 5.3+ the signal goes through a pidfd, so a reused PID cannot be hit.
+- **suspend:** refuses PID 1, kernel threads, its own parent processes (your shell or session), the main `sshd` and core system services (`systemd*`, `dbus`, `polkitd`...). On Linux 5.3+ the signal goes through a pidfd, so a reused PID cannot be hit. macOS has no pidfd: the start time is checked just before the signal (residual risk: a PID reused between the check and the signal). On macOS it also refuses `launchd`, `kernel_task`, `WindowServer`, `loginwindow` and other core services.
 - **quarantine:** refuses system paths (`/usr`, `/etc`, `/bin`...) and the A.E.G.I.S. data folder. It opens the folder and the file without following symlinks and checks the inode and the SHA-256 again before it deletes. Restore uses `O_EXCL` in the same verified folder and never restores setuid or setgid bits.
 - **harden-sshd:** needs the `sshd` binary. It writes a new file next to the live file, tests it with `sshd -t`, and then renames it over the live file (atomic). The live file never holds an untested configuration. Rollback refuses when you edited the file after the change; the original stays in the backup.
 

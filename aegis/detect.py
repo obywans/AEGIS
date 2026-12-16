@@ -7,6 +7,7 @@ Rules never call an LLM and never act. They separate anomalies (unusual) from su
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections import defaultdict
 
 from .models import Evidence, Finding
@@ -18,7 +19,17 @@ FIM_MAP = {  # path -> (severity, ATT&CK ids)
     "/etc/passwd": ("high", ["T1136.001"]),
     "/etc/shadow": ("high", ["T1136.001"]),
     "/etc/crontab": ("high", ["T1053.003"]),
+    "/var/root/.ssh/authorized_keys": ("high", ["T1098.004"]),  # macOS root home
+    "/etc/pam.d/sudo": ("high", ["T1556.003"]),
+    "/etc/pam.d/sshd": ("high", ["T1556.003"]),
 }
+# Temporary folders. macOS: /tmp is /private/tmp; $TMPDIR is /private/var/folders/xx/yyyy/T/
+TEMP_PREFIXES = ("/tmp/", "/var/tmp/", "/dev/shm/", "/private/tmp/", "/private/var/tmp/")
+# AppTranslocation: macOS itself runs downloaded apps from a random copy there (Gatekeeper path randomisation)
+MAC_USER_TEMP = re.compile(r"^/private/var/folders/[^/]+/[^/]+/T/(?!AppTranslocation/)")
+# macOS protections that are off: severity and ATT&CK ids (FileVault protects data at rest: no technique)
+MAC_SETTINGS = {"sip": ("high", ["T1562.001"]), "gatekeeper": ("medium", ["T1553.001"]),
+                "filevault": ("medium", []), "firewall": ("low", ["T1562.004"])}
 
 
 def _sha(state) -> str | None:
@@ -26,12 +37,15 @@ def _sha(state) -> str | None:
 
 
 def make_baseline(snap: dict) -> dict:
-    return {
+    base = {
         "files": snap["files"],
         "listeners": sorted({f"{x['proto']}/{x['port']}" for x in snap["listeners"]}),
         "uid0": sorted(u["name"] for u in snap["users"] if u["uid"] == 0),
         "created_at": snap["collected_at"],
     }
+    if "launch_items" in snap:  # macOS only
+        base["launch_items"] = {i["path"]: i["sha256"] for i in snap["launch_items"]}
+    return base
 
 
 def baseline_diff(snap: dict, base: dict) -> dict:
@@ -48,7 +62,16 @@ def baseline_diff(snap: dict, base: dict) -> dict:
             "listeners_added": sorted(set(cur["listeners"]) - set(base["listeners"])),
             "listeners_removed": sorted(set(base["listeners"]) - set(cur["listeners"])),
             "uid0_added": sorted(set(cur["uid0"]) - set(base["uid0"])),
-            "uid0_removed": sorted(set(base["uid0"]) - set(cur["uid0"]))}
+            "uid0_removed": sorted(set(base["uid0"]) - set(cur["uid0"])),
+            **_launch_diff(cur.get("launch_items"), base.get("launch_items"))}
+
+
+def _launch_diff(now: dict | None, before: dict | None) -> dict:
+    if now is None or before is None:
+        return {}
+    return {"launch_items_added": sorted(set(now) - set(before)),
+            "launch_items_removed": sorted(set(before) - set(now)),
+            "launch_items_changed": sorted(p for p in set(now) & set(before) if now[p] != before[p])}
 
 
 def _auth(snap, cfg):
@@ -81,7 +104,7 @@ def _auth(snap, cfg):
 def _processes(snap):
     for p in snap["processes"]:
         exe = p["exe"]
-        if exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
+        if exe.startswith(TEMP_PREFIXES) or MAC_USER_TEMP.match(exe):
             # entity ignores " (deleted)" so the finding keeps its id after the file is quarantined
             yield Finding("R-PROC-001", f"Program running from a temporary folder: {exe}", "high", 0.6, "suspicious",
                           {"pid": p["pid"], "exe": exe.removesuffix(" (deleted)")}, [Evidence("proc", p)], ["T1036"])
@@ -159,6 +182,32 @@ def _sshd(snap):
                       ["T1078"])
 
 
+def _macos_security(snap):
+    for name, state in (snap.get("macos_security") or {}).items():
+        if state != "off" or name not in MAC_SETTINGS:
+            continue  # "unknown" is not evidence of anything
+        sev, attack = MAC_SETTINGS[name]
+        yield Finding("R-CFG-004", f"macOS protection is turned off: {name}", sev, 0.95, "misconfiguration",
+                      {"setting": name}, [Evidence("macos_security", {"setting": name, "state": "off"})], attack)
+
+
+def _launch_items(snap, base):
+    known = (base or {}).get("launch_items")
+    if known is None:  # no macOS baseline yet: every item would look new
+        return
+    for it in snap.get("launch_items") or []:
+        before = known.get(it["path"], "not-in-baseline")
+        if before == it["sha256"] or "unreadable" in (before, it["sha256"]):
+            continue
+        change = "new" if before == "not-in-baseline" else "changed"
+        prog = it.get("program", "")
+        risky = prog.startswith(TEMP_PREFIXES) or bool(MAC_USER_TEMP.match(prog)) or "/." in prog
+        daemon = it["path"].startswith("/Library/LaunchDaemons/")
+        yield Finding("R-PERS-001", f"Launch item {change}: {it['path']}", "high" if risky else "medium",
+                      0.8 if risky else 0.5, "suspicious" if risky else "anomaly", {"path": it["path"]},
+                      [Evidence("launchd", {**it, "change": change})], ["T1543.004" if daemon else "T1543.001"])
+
+
 def _updates(snap):
     u = snap.get("updates")
     if u and u["security"]:
@@ -189,6 +238,7 @@ def load_iocs(path) -> set[str]:
 def run(snap: dict, baseline: dict | None, cfg, iocs: set[str] | None = None) -> list[Finding]:
     out: list[Finding] = []
     for gen in (_auth(snap, cfg), _processes(snap), _listeners(snap, baseline), _iocs(snap, iocs or set()),
-                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _updates(snap), _resources(snap)):
+                _fim(snap, baseline), _accounts(snap, baseline), _sshd(snap), _updates(snap), _resources(snap),
+                _macos_security(snap), _launch_items(snap, baseline)):
         out.extend(gen)
     return out

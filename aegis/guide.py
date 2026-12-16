@@ -11,6 +11,7 @@ import json
 import re
 import shlex
 from importlib import resources
+from typing import Any
 
 ATTACK = json.loads(resources.files("aegis.knowledge").joinpath("attack.json").read_text())
 SEV_TEXT = {"en": {"info": "information", "low": "low", "medium": "medium", "high": "high", "critical": "critical"},
@@ -248,13 +249,111 @@ KB: dict[str, dict] = {
         "recovery": T("Delete only files you understand.", "Borre solo los archivos que entienda."),
         "verify": "df -h {mount}",
     },
+    "R-CFG-004": {
+        "simple": T("A built-in macOS protection is turned off: {setting}.",
+                    "Una protección incluida en macOS está desactivada: {setting}."),
+        "consequences": T("{why}", "{why_es}"),
+        "steps": [
+            (T("Turn the protection on again.", "Vuelva a activar la protección."), "{fix}",
+             T("{fix_risk}", "{fix_risk_es}"), "{fix_impact}", None),
+        ],
+        "recovery": T("{undo}", "{undo_es}"),
+        "verify": "{check}",
+    },
+    "R-PERS-001": {
+        "simple": T("A program was added (or changed) that macOS starts automatically (LaunchAgent or LaunchDaemon). "
+                    "Installers do this all the time; malware does it to come back after a restart.",
+                    "Se añadió (o cambió) un programa que macOS arranca solo (LaunchAgent o LaunchDaemon). "
+                    "Los instaladores lo hacen a menudo; el malware lo hace para volver tras reiniciar."),
+        "consequences": T("If it is malware, it starts again at every login or restart.",
+                          "Si es malware, vuelve a arrancar en cada inicio de sesión o reinicio."),
+        "steps": [
+            (T("Read the item: which program it starts and with which arguments.",
+               "Lea el elemento: qué programa arranca y con qué argumentos."), "plutil -p {path}",
+             T("No risk: read only.", "Sin riesgo: solo lectura."), "low", None),
+            (T("If you installed this program, accept it into the baseline.",
+               "Si usted instaló ese programa, acéptelo en la línea base."), "sudo aegis baseline --accept",
+             T("Accepts every current change: check other findings first.",
+               "Acepta todos los cambios actuales: revise antes los otros hallazgos."), "low", None),
+            (T("If not, move the item to quarantine. It does not start at the next login or restart.",
+               "Si no, mueva el elemento a cuarentena. No arrancará en el próximo inicio o reinicio."),
+             "sudo aegis shield quarantine {path} --finding {fid} --confirm",
+             T("If the program is legitimate, it stops starting automatically until you restore it.",
+               "Si el programa es legítimo, deja de arrancar solo hasta que lo restaure."), "high", "quarantine"),
+        ],
+        "recovery": T("Restore the item with 'aegis shield rollback <action-id>'.",
+                      "Restaure el elemento con 'aegis shield rollback <id-de-acción>'."),
+        "verify": "ls -l {path}",
+    },
+}
+
+# macOS: the same steps with macOS commands (keyed by rule, step index; "verify" for the final check)
+MACOS: dict[str, dict[Any, Any]] = {
+    "R-AUTH-001": {1: "sudo sed -i '' 's/^#\\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config "
+                      "&& sudo sshd -t",
+                   2: (T("If you do not need remote access, turn off Remote Login.",
+                         "Si no necesita el acceso remoto, desactive Sesión remota."), "sudo systemsetup -setremotelogin off",
+                       T("You lose SSH access to this Mac until you turn it on again.",
+                         "Pierde el acceso SSH a este Mac hasta que lo vuelva a activar."), "high", None),
+                   "verify": "sudo pfctl -a com.apple/aegis -t aegis_block -T show"},
+    "R-AUTH-002": {2: "sudo passwd {user}; sudo cat \"$(dscl . -read /Users/{user} NFSHomeDirectory | cut -d' ' -f2)"
+                      "/.ssh/authorized_keys\""},
+    "R-PROC-001": {"verify": "ps -o pid,stat,command -p {pid}"},
+    "R-PROC-002": {0: (T("Check when the process started and which command started it.",
+                         "Compruebe cuándo arrancó el proceso y qué orden lo arrancó."), "ps -o pid,lstart,command -p {pid}",
+                       T("No risk: read only.", "Sin riesgo: solo lectura."), "low", None),
+                   1: (T("List the files the process keeps open.", "Liste los archivos que el proceso mantiene abiertos."),
+                       "sudo lsof -p {pid}", T("No risk: read only.", "Sin riesgo: solo lectura."), "low", None),
+                   "verify": "ps -o pid,stat,command -p {pid}"},
+    "R-NET-001": {0: "sudo lsof -nP -i :{port}", "verify": "sudo lsof -nP -i :{port} || echo closed"},
+    "R-NET-002": {"verify": "sudo pfctl -a com.apple/aegis -t aegis_block -T show"},
+    "R-FIM-001": {"verify": "shasum -a 256 {path}"},
+    "R-ACC-001": {0: "sudo pwpolicy -u {user} -disableuser", "verify": "dscl . -read /Users/{user} UniqueID UserShell"},
+    "R-ACC-002": {0: "sudo pwpolicy -u {user} -disableuser", "verify": "dscl . -read /Users/{user} AuthenticationAuthority"},
+    "R-CFG-002": {0: "sudo sed -i '' 's/^PermitEmptyPasswords.*/PermitEmptyPasswords no/' /etc/ssh/sshd_config && sudo sshd -t"},
+    "R-CFG-003": {"verify": "stat -f '%Lp %N' {path}"},
+    "R-RES-001": {0: "sudo du -xh -d 2 {mount} | sort -h | tail -20"},
+}
+MACOS_RECOVERY = {r: T("Unlock with: sudo pwpolicy -u {user} -enableuser",
+                       "Desbloquee con: sudo pwpolicy -u {user} -enableuser") for r in ("R-ACC-001", "R-ACC-002")}
+
+# R-CFG-004: what each macOS protection does and how to turn it on (commands from Apple's built-in tools)
+MAC_FIX: dict[str, dict[str, Any]] = {
+    "firewall": {"fix": "sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on",
+                 "check": "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate",
+                 "undo": "sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off", "impact": "low",
+                 "why": T("Programs on this Mac can accept connections from the network without asking.",
+                          "Los programas de este Mac pueden aceptar conexiones de la red sin preguntar."),
+                 "risk": T("A program that needs incoming connections asks for permission the first time.",
+                           "Un programa que necesita conexiones entrantes pide permiso la primera vez.")},
+    "gatekeeper": {"fix": "sudo spctl --global-enable",
+                   "check": "spctl --status",
+                   "undo": "System Settings > Privacy & Security", "impact": "low",
+                   "why": T("macOS runs apps that are not signed or checked by Apple without a warning.",
+                            "macOS abre apps sin firma ni revisión de Apple sin avisar."),
+                   "risk": T("Unsigned apps need your approval in System Settings > Privacy & Security.",
+                             "Las apps sin firma necesitan su aprobación en Ajustes del Sistema > Privacidad y seguridad.")},
+    "filevault": {"fix": "sudo fdesetup enable",
+                  "check": "fdesetup status",
+                  "undo": "sudo fdesetup disable", "impact": "high",
+                  "why": T("Anyone who takes the disk or the Mac can read your files.",
+                           "Quien se lleve el disco o el Mac puede leer sus archivos."),
+                  "risk": T("Keep the recovery key in a safe place. Without your password or the key, the data is lost.",
+                            "Guarde la clave de recuperación en un lugar seguro. Sin su contraseña o la clave, los datos se pierden.")},
+    "sip": {"fix": "csrutil enable   # only from macOS Recovery (Terminal), then restart",
+            "check": "csrutil status",
+            "undo": "csrutil disable   # only from macOS Recovery", "impact": "high",
+            "why": T("Malware with administrator rights can change system files and hide inside macOS.",
+                     "Un malware con permisos de administrador puede cambiar archivos del sistema y esconderse en macOS."),
+            "risk": T("Software that needs SIP off (some drivers or developer tools) stops working.",
+                      "El software que necesita SIP desactivado (algunos controladores o herramientas) deja de funcionar.")},
 }
 
 
 def _values(f: dict, family: str) -> dict:
     """Return shell-safe values. Untrusted strings are validated or quoted, never used raw."""
     e = f["entity"]
-    v = {"fid": f["id"], "ip": "", "pid": "", "path": "", "exe": "", "user": "", "port": "", "mount": ""}
+    v = {"fid": f["id"], "ip": "", "pid": "", "path": "", "exe": "", "user": "", "port": "", "mount": "", "setting": ""}
     if "ip" in e:
         v["ip"] = str(ipaddress.ip_address(e["ip"]))
     if "pid" in e:
@@ -267,9 +366,19 @@ def _values(f: dict, family: str) -> dict:
         v["port"] = m.group(2) if m else ""
         pid = f["evidence"][0]["data"].get("pid") if f["evidence"] else None
         v["pid"] = str(int(pid)) if pid else "<pid>"
+    v.update(fix="", check="", undo="", undo_es="", fix_impact="low", why="", why_es="", fix_risk="", fix_risk_es="")
+    if e.get("setting") in MAC_FIX:  # R-CFG-004: a fixed key, never free text
+        mf = MAC_FIX[e["setting"]]
+        v.update(setting=e["setting"], fix=mf["fix"], check=mf["check"], undo=mf["undo"], undo_es=mf["undo"],
+                 fix_impact=mf["impact"], why=mf["why"]["en"], why_es=mf["why"]["es"], fix_risk=mf["risk"]["en"],
+                 fix_risk_es=mf["risk"]["es"])
     deb = "debian" in family or "ubuntu" in family
-    v["install"] = "sudo apt-get install -y" if deb else "sudo dnf install -y"
-    v["upgrade"] = "sudo apt-get update && sudo apt-get upgrade" if deb else "sudo dnf upgrade --security"
+    if family == "darwin":
+        v["install"] = "brew install"
+        v["upgrade"] = "softwareupdate -l && sudo softwareupdate --install --all"
+    else:
+        v["install"] = "sudo apt-get install -y" if deb else "sudo dnf install -y"
+        v["upgrade"] = "sudo apt-get update && sudo apt-get upgrade" if deb else "sudo dnf upgrade --security"
     return v
 
 
@@ -283,8 +392,19 @@ def build(f: dict, lang: str = "en", family: str = "debian", analysis: dict | No
     def fill(s: str) -> str:
         return s.format(**v)
 
-    steps = [{"n": i + 1, "text": t[lang], "command": fill(cmd), "risk": risk[lang], "impact": impact, "shield": sh}
-             for i, (t, cmd, risk, impact, sh) in enumerate(kb["steps"])]
+    raw_steps = list(kb["steps"])
+    verify_cmd, recovery = kb["verify"], kb["recovery"]
+    if family == "darwin":
+        for k, val in MACOS.get(f["rule_id"], {}).items():
+            if k == "verify":
+                verify_cmd = val
+            elif isinstance(val, tuple):
+                raw_steps[k] = val
+            else:
+                raw_steps[k] = (raw_steps[k][0], val, *raw_steps[k][2:])
+        recovery = MACOS_RECOVERY.get(f["rule_id"], recovery)
+    steps = [{"n": i + 1, "text": fill(t[lang]), "command": fill(cmd), "risk": fill(risk[lang]), "impact": fill(impact),
+              "shield": sh} for i, (t, cmd, risk, impact, sh) in enumerate(raw_steps)]
     return {
         "finding_id": f["id"], "lang": lang, "title": f["title"],
         "1_description": f["title"],
@@ -297,8 +417,8 @@ def build(f: dict, lang: str = "en", family: str = "debian", analysis: dict | No
         "6_steps": steps,
         "7_commands_os": family or "linux",
         "8_risks": [{"step": s["n"], "risk": s["risk"], "impact": s["impact"]} for s in steps],
-        "9_recovery": fill(kb["recovery"][lang]),
-        "10_verification": {"command": fill(kb["verify"]), "aegis": f"sudo aegis verify {f['id']}"},
+        "9_recovery": fill(recovery[lang]),
+        "10_verification": {"command": fill(verify_cmd), "aegis": f"sudo aegis verify {f['id']}"},
         "analysis_source": (analysis or {}).get("source", "rules"),
     }
 

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Linux (Debian, Ubuntu, RHEL, Fedora or similar). Python 3.11 or newer.
+- Linux (Debian, Ubuntu, RHEL, Fedora or similar), or macOS (preview, see [macOS](#macos-preview)). Python 3.11 or newer.
 - Root access for full visibility: auth logs, `/etc/shadow` and the processes of every user.
 - Optional: `nftables` (to block IP addresses), `openssh-server` (`sshd -t` check), ClamAV (`aegis scan-file`), Ollama (AI explanations).
 
@@ -84,6 +84,40 @@ A container sees only itself. To watch a host, use the native install.
 
 The lab builds a Debian container without network access. It creates suspicious conditions, then runs detection, defence, verification, rollback and the audit check.
 
+## macOS (preview)
+
+Tested on macOS 27.3 (a MacBook, scan without root) and on the GitHub Actions macOS runner (the full cycle as root: detection, pf block with real traffic, freeze, quarantine, sshd on a copy, rollback, audit chain). It is a preview: it was not run for a long time on a real Mac.
+
+macOS has Python 3.9 only. Install Python 3.11 or newer from python.org or Homebrew first.
+
+```sh
+git clone https://github.com/obywans/AEGIS.git
+cd AEGIS
+sudo python3 -m venv /opt/aegis
+sudo /opt/aegis/bin/pip install .
+sudo mkdir -p /usr/local/bin && sudo ln -sf /opt/aegis/bin/aegis /usr/local/bin/aegis
+sudo aegis scan
+```
+
+- The data folder is `/Library/Application Support/AEGIS`.
+- Without `sudo` the scan is partial: no network sockets, no baseline. To try it without root: `AEGIS_HOME=~/aegis-test aegis scan`.
+- **Block an IP:** A.E.G.I.S. uses pf. Its rules go into the anchor `com.apple/aegis`, which the default `/etc/pf.conf` evaluates. A.E.G.I.S. never edits `/etc/pf.conf` and never turns pf off: it takes one pf enable reference and releases only that reference on rollback. If your `/etc/pf.conf` has no `com.apple/*` anchor, block-ip refuses and changes nothing.
+- **Freeze a process:** macOS has no pidfd. A.E.G.I.S. checks the process start time just before the signal. A reused PID in the short time between the check and the signal is a residual risk.
+- **harden-sshd:** macOS starts sshd for each connection, so no reload is needed.
+- If a watched file shows as unreadable, macOS privacy controls (Full Disk Access) can be the cause. This was not tested.
+
+### Continuous monitoring (launchd)
+
+`packaging/org.aegis.watch.plist` runs `aegis watch` as root:
+
+```sh
+sudo cp packaging/org.aegis.watch.plist /Library/LaunchDaemons/
+sudo launchctl bootstrap system /Library/LaunchDaemons/org.aegis.watch.plist
+sudo aegis baseline --accept     # the new plist is itself a new LaunchDaemon (R-PERS-001)
+```
+
+The plist passes `plutil -lint`. It was not loaded on a real Mac. There is no dashboard service with an unprivileged user for macOS yet: use the command line.
+
 ## Uninstall
 
 ```sh
@@ -93,3 +127,14 @@ sudo rm -rf /opt/aegis /usr/local/bin/aegis
 ```
 
 The data stays in `/var/lib/aegis` until you delete it.
+
+macOS:
+
+```sh
+sudo launchctl bootout system/org.aegis.watch 2>/dev/null
+sudo rm -f /Library/LaunchDaemons/org.aegis.watch.plist
+sudo pfctl -a com.apple/aegis -F all 2>/dev/null
+sudo rm -rf /opt/aegis /usr/local/bin/aegis
+```
+
+The data stays in `/Library/Application Support/AEGIS` until you delete it.

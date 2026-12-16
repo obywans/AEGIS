@@ -2,7 +2,8 @@ import time
 
 import pytest
 
-from aegis.config import Config, LLMConfig
+from aegis import shield
+from aegis.config import DEFAULT_WATCH, Config, LLMConfig
 from aegis.storage import Store
 
 
@@ -29,9 +30,15 @@ def snapshot(**over):
     return snap
 
 
+@pytest.fixture(autouse=True)
+def linux_shield(monkeypatch):
+    """The shield tests describe Linux (nftables, systemctl). macOS tests switch this on themselves."""
+    monkeypatch.setattr(shield, "IS_MAC", False)
+
+
 @pytest.fixture
 def cfg(tmp_path):
-    return Config(data_dir=tmp_path, llm=LLMConfig(enabled=False))
+    return Config(data_dir=tmp_path, watch_paths=list(DEFAULT_WATCH), llm=LLMConfig(enabled=False))
 
 
 @pytest.fixture

@@ -134,7 +134,7 @@ def cmd_shield(a, cfg, store):
         if a.action == "rollback":
             return _print(shield.rollback(store, a.target_id, _actor()), True)
         if a.action == "block-ip":
-            plan = shield.plan_block_ip(a.ip, a.allow_private)
+            plan = shield.plan_block_ip(a.ip, a.allow_private, cfg.data_dir)
         elif a.action == "suspend":
             plan = shield.plan_suspend(a.pid)
         elif a.action == "quarantine":
@@ -337,8 +337,12 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> None:
     a = parser().parse_args(argv)
-    cfg = config.load(a.config)
-    store = Store(cfg.db_path)
+    try:
+        cfg = config.load(a.config)
+        store = Store(cfg.db_path)
+    except PermissionError as e:  # the first command a new user types is often 'aegis scan' without sudo
+        sys.exit(f"aegis: no access to the data folder ({e.filename}). Run it with sudo, or set AEGIS_HOME to a "
+                 "folder that you own (the scan is then partial).")
     try:
         a.fn(a, cfg, store)
     except NotImplementedError as e:

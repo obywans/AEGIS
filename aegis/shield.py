@@ -15,6 +15,7 @@ import hmac
 import ipaddress
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -29,10 +30,21 @@ import psutil
 
 from .collectors.linux import parse_sshd
 
-PROTECTED_PREFIXES = ("/usr/", "/bin/", "/sbin/", "/lib", "/boot/", "/etc/", "/proc/", "/sys/", "/dev/")
+PROTECTED_PREFIXES = ("/usr/", "/bin/", "/sbin/", "/lib", "/boot/", "/etc/", "/proc/", "/sys/", "/dev/",
+                      # macOS: real paths (/etc is /private/etc), the sealed system and the root home
+                      "/private/etc/", "/private/var/db/", "/private/var/root/", "/System/", "/Library/Apple/")
 # Freezing these can lock the administrator out or stop the whole machine.
 CRITICAL_NAMES = frozenset({"init", "systemd", "systemd-journald", "systemd-logind", "systemd-udevd", "systemd-networkd",
-                            "systemd-resolved", "dbus-daemon", "dbus-broker", "kthreadd", "polkitd", "launchd", "agetty"})
+                            "systemd-resolved", "dbus-daemon", "dbus-broker", "kthreadd", "polkitd", "launchd", "agetty",
+                            # macOS
+                            "kernel_task", "WindowServer", "loginwindow", "logd", "syslogd", "opendirectoryd",
+                            "securityd", "configd", "notifyd", "UserEventAgent", "coreservicesd", "mds"})
+IS_MAC = platform.system() == "Darwin"
+PF_ANCHOR = "com.apple/aegis"  # the default /etc/pf.conf evaluates every anchor under "com.apple/*"
+PF_TABLE = "aegis_block"
+PF_RULES = (f"table <{PF_TABLE}> persist\n"
+            f"block drop in quick from <{PF_TABLE}> to any\n"
+            f"block drop out quick from any to <{PF_TABLE}>\n")
 NFT_TABLE = """table inet aegis {
   set blocklist4 { type ipv4_addr; }
   set blocklist6 { type ipv6_addr; }
@@ -123,13 +135,26 @@ def sign(data_dir: Path, kind: str, params: dict) -> str:
     return hmac.new(_key(data_dir), msg, "sha256").hexdigest()
 
 
-# ---------- block IP (nftables) ----------
-def plan_block_ip(ip: str, allow_private: bool = False) -> dict:
+# ---------- block IP (nftables on Linux, pf on macOS) ----------
+def _token_file(data_dir: Path, ip: str) -> str:
+    return str(Path(os.path.realpath(data_dir)) / "private" / "pf" / f"{ip}.token")
+
+
+def plan_block_ip(ip: str, allow_private: bool = False, data_dir: Path | None = None) -> dict:
     addr = ipaddress.ip_address(ip)  # raises ValueError on bad input
     if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
         raise ShieldError(f"refusing to block {addr}")
     if addr.is_private and not allow_private:
         raise ShieldError(f"{addr} is a private address; use --allow-private if you are sure")
+    if IS_MAC:
+        if data_dir is None:
+            raise ShieldError("block-ip on macOS needs the data folder (pf enable token)")
+        return {"kind": "block-ip", "params": {"ip": str(addr), "set": PF_TABLE, "token_file": _token_file(data_dir, str(addr))},
+                "effect": f"drop all traffic from and to {addr} with pf (anchor {PF_ANCHOR}, table {PF_TABLE}). "
+                          "A.E.G.I.S. takes one pf enable reference (pfctl -E) and releases only that reference on "
+                          "rollback. The block is not kept after a reboot.",
+                "commands": [f"pfctl -a {PF_ANCHOR} -t {PF_TABLE} -T add {addr}", "pfctl -E"],
+                "rollback": {"commands": [f"pfctl -a {PF_ANCHOR} -t {PF_TABLE} -T delete {addr}", "pfctl -X <token>"]}}
     s = "blocklist4" if addr.version == 4 else "blocklist6"
     return {"kind": "block-ip", "params": {"ip": str(addr), "set": s},
             "effect": f"drop all traffic from and to {addr} with nftables (table inet aegis). "
@@ -140,18 +165,84 @@ def plan_block_ip(ip: str, allow_private: bool = False) -> dict:
 
 def validate_block_ip(p: dict, data_dir: Path) -> None:
     addr = ipaddress.ip_address(p["ip"])
-    if str(addr) != p["ip"] or p["set"] != ("blocklist4" if addr.version == 4 else "blocklist6"):
+    if IS_MAC:
+        ok = p["set"] == PF_TABLE and p.get("token_file") == _token_file(data_dir, str(addr))
+    else:
+        ok = p["set"] == ("blocklist4" if addr.version == 4 else "blocklist6")
+    if str(addr) != p["ip"] or not ok:
         raise ShieldError("invalid block-ip parameters")
 
 
+def _pf(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+    return _run(["pfctl", *args], stdin)
+
+
+def _pf_check(r: subprocess.CompletedProcess, what: str) -> None:
+    if r.returncode:
+        raise ShieldError(f"pfctl {what} failed: {r.stderr.strip()[-300:]}")
+
+
 def precheck_block_ip(p: dict) -> None:
+    if IS_MAC:
+        if not shutil.which("pfctl"):
+            raise ShieldError("pfctl not found")
+        if 'anchor "com.apple/*"' not in _pf("-s", "rules").stdout:
+            raise ShieldError('the pf main ruleset has no anchor "com.apple/*": A.E.G.I.S. rules would not be '
+                              "evaluated, so nothing is changed (A.E.G.I.S. never edits /etc/pf.conf)")
+        if verify_block_ip(p):
+            raise ShieldError(f"{p['ip']} is already blocked; nothing to do")
+        return
     if not shutil.which("nft"):
         raise ShieldError("nftables (nft) is not installed")
     if verify_block_ip(p):
         raise ShieldError(f"{p['ip']} is already blocked; nothing to do")
 
 
-def exec_block_ip(p: dict) -> None:
+def _exec_pf(p: dict) -> str:
+    if f"<{PF_TABLE}>" not in _pf("-a", PF_ANCHOR, "-s", "rules").stdout:  # first use: load the anchor rules
+        _pf_check(_pf("-a", PF_ANCHOR, "-f", "-", stdin=PF_RULES), "load anchor")
+    _pf_check(_pf("-a", PF_ANCHOR, "-t", PF_TABLE, "-T", "add", p["ip"]), "table add")
+    r = _pf("-E")  # pf counts enable references; prints "Token : <n>"
+    m = re.search(r"Token\s*:\s*(\d+)", r.stdout + r.stderr)
+    if r.returncode or not m:
+        _pf("-a", PF_ANCHOR, "-t", PF_TABLE, "-T", "delete", p["ip"])  # leave no half-applied block
+        raise ShieldError(f"pfctl -E failed or gave no token: {r.stderr.strip()[-300:]}")
+    tf = Path(p["token_file"])
+    _private(tf.parent.parent.parent)
+    tf.parent.mkdir(exist_ok=True, mode=0o700)
+    fd = os.open(tf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, m.group(1).encode())
+    finally:
+        os.close(fd)
+    return f"pf enable reference {m.group(1)} taken"
+
+
+def _undo_pf(p: dict) -> str:
+    _pf_check(_pf("-a", PF_ANCHOR, "-t", PF_TABLE, "-T", "delete", p["ip"]), "table delete")
+    tf = Path(p["token_file"])
+    if not tf.exists():
+        return "no pf enable token recorded"
+    token = tf.read_text().strip()
+    note = f"pf enable reference {token} released" if token.isdigit() and _pf("-X", token).returncode == 0 \
+        else f"pf enable reference {token!r} could not be released; pf stays enabled"
+    tf.unlink()
+    return note
+
+
+def _verify_pf(p: dict) -> bool:
+    """pf is enabled, the anchor is reachable from the main ruleset, holds the drop rules, and the table has the IP."""
+    test = _pf("-a", PF_ANCHOR, "-t", PF_TABLE, "-T", "test", p["ip"])
+    rules = _pf("-a", PF_ANCHOR, "-s", "rules").stdout
+    return ("Status: Enabled" in _pf("-s", "info").stdout
+            and 'anchor "com.apple/*"' in _pf("-s", "rules").stdout
+            and f"block drop in quick from <{PF_TABLE}>" in rules and f"to <{PF_TABLE}>" in rules
+            and test.returncode == 0 and "1/1 addresses match" in test.stdout + test.stderr)
+
+
+def exec_block_ip(p: dict) -> str | None:
+    if IS_MAC:
+        return _exec_pf(p)
     if _run(["nft", "list", "table", "inet", "aegis"]).returncode != 0:
         r = _run(["nft", "-f", "-"], NFT_TABLE)
         if r.returncode:
@@ -159,16 +250,22 @@ def exec_block_ip(p: dict) -> None:
     r = _run(["nft", "add", "element", "inet", "aegis", p["set"], "{", p["ip"], "}"])
     if r.returncode:
         raise ShieldError(f"nft failed: {r.stderr.strip()}")
+    return None
 
 
-def undo_block_ip(p: dict) -> None:
+def undo_block_ip(p: dict) -> str | None:
+    if IS_MAC:
+        return _undo_pf(p)
     r = _run(["nft", "delete", "element", "inet", "aegis", p["set"], "{", p["ip"], "}"])
     if r.returncode:
         raise ShieldError(f"nft failed: {r.stderr.strip()}")
+    return None
 
 
 def verify_block_ip(p: dict) -> bool:
     """The element is in the set and the table still has its drop chain."""
+    if IS_MAC:
+        return _verify_pf(p)
     if _run(["nft", "get", "element", "inet", "aegis", p["set"], "{", p["ip"], "}"]).returncode != 0:
         return False
     chain = _run(["nft", "list", "chain", "inet", "aegis", "input"])
@@ -431,8 +528,10 @@ def plan_harden_sshd(data_dir: Path) -> dict:
                        "sha256_after": _sha256_bytes(_hardened(text.decode()).encode())},
             "effect": "set 'PermitRootLogin no' as the first directive (sshd uses the first value). The new file is "
                       "tested with 'sshd -t' before it replaces the live file. Then sshd reloads. Open sessions stay open.",
-            "commands": [f"cp {SSHD} {backup}", f"write a tested copy, then rename it over {SSHD}", "systemctl reload ssh"],
-            "rollback": {"commands": [f"cp {backup} {SSHD}", "systemctl reload ssh || systemctl reload sshd"]}}
+            "commands": [f"cp {SSHD} {backup}", f"write a tested copy, then rename it over {SSHD}",
+                         "(macOS: no reload, launchd starts sshd for each connection)" if IS_MAC else "systemctl reload ssh"],
+            "rollback": {"commands": [f"cp {backup} {SSHD}"] if IS_MAC
+                         else [f"cp {backup} {SSHD}", "systemctl reload ssh || systemctl reload sshd"]}}
 
 
 def validate_harden_sshd(p: dict, data_dir: Path) -> None:
@@ -441,6 +540,8 @@ def validate_harden_sshd(p: dict, data_dir: Path) -> None:
 
 
 def _reload_sshd() -> str:
+    if IS_MAC:
+        return "macOS starts sshd for each new connection: new logins use the new file, open sessions stay open"
     if not shutil.which("systemctl"):
         return "no systemctl: reload sshd yourself"
     for unit in ("ssh", "sshd"):

@@ -18,14 +18,16 @@ def test_every_rule_has_a_complete_guide_in_both_languages():
             "R-NET-001": {"listener": "tcp/4444"}, "R-NET-002": {"ip": "192.0.2.1"}, "R-FIM-001": {"path": "/etc/crontab"},
             "R-ACC-001": {"user": "toor"}, "R-ACC-002": {"user": "g"}, "R-CFG-001": {"setting": "x"},
             "R-CFG-002": {"setting": "x"}, "R-CFG-003": {"path": "/etc/passwd"}, "R-VULN-001": {"updates": "apt"},
-            "R-RES-001": {"mount": "/"}}
+            "R-RES-001": {"mount": "/"}, "R-CFG-004": {"setting": "firewall"},
+            "R-PERS-001": {"path": "/Library/LaunchDaemons/x.plist"}}
     assert set(ents) == set(KB)
     for rule, ent in ents.items():
         for lang in ("en", "es"):
-            g = guide.build(F(rule, ent), lang)
-            keys = [k for k in g if k[0].isdigit()]
-            assert len(keys) == 10, rule
-            assert g["6_steps"] and "{" not in guide.to_markdown(g).replace("{ ", "").split("## 2.")[0]
+            for family in ("debian", "darwin"):
+                g = guide.build(F(rule, ent), lang, family)
+                keys = [k for k in g if k[0].isdigit()]
+                assert len(keys) == 10, rule
+                assert g["6_steps"] and "{" not in guide.to_markdown(g).replace("{ ", "").split("## 2.")[0]
 
 
 def test_untrusted_values_are_quoted_or_validated():

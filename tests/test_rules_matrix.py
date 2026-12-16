@@ -31,7 +31,12 @@ def fstate(mode="0o644", sha="aa"):
     return {"sha256": sha, "mode": mode, "uid": 0, "size": 10}
 
 
-BASE = detect.make_baseline(snapshot())
+LAUNCH = {"path": "/Library/LaunchAgents/com.example.updater.plist", "sha256": "aa", "uid": 0,
+          "label": "com.example.updater", "program": "/Applications/Example.app/Contents/MacOS/updater"}
+NEW_DAEMON = {**LAUNCH, "path": "/Library/LaunchDaemons/com.vendor.helper.plist", "sha256": "bb",
+              "program": "/Library/PrivilegedHelperTools/com.vendor.helper"}
+MAC_ON = {"firewall": "on", "filevault": "on", "sip": "on", "gatekeeper": "on"}
+BASE = detect.make_baseline(snapshot(launch_items=[LAUNCH]))
 UID0 = snapshot()["users"] + [{"name": "toor", "uid": 0, "shell": "/bin/sh"}]
 CONN = [{"laddr": "10.0.0.2", "lport": 5, "raddr": "192.0.2.66", "rport": 443, "pid": 9, "process": "x"}]
 DISK = {"cpu_percent": 1, "mem_percent": 1, "load": [0, 0, 0]}
@@ -65,6 +70,12 @@ CASES = {
                    dict(), dict(updates=None), "absent"),
     "R-RES-001": (dict(resources={**DISK, "disks": [{"mount": "/", "percent": 95}]}), dict(),
                   dict(resources={**DISK, "disks": [{"mount": "/", "percent": 89}]}), "absent"),
+    # macOS: a protection that the tool reports as off; "unknown" (tool missing, no rights) is not evidence
+    "R-CFG-004": (dict(macos_security={**MAC_ON, "firewall": "off"}), dict(macos_security=MAC_ON),
+                  dict(macos_security={**MAC_ON, "firewall": "unknown"}), "absent"),
+    # macOS: a vendor installer adds a helper daemon: reported, but as an anomaly, not as suspicious
+    "R-PERS-001": (dict(launch_items=[LAUNCH, {**NEW_DAEMON, "program": "/private/tmp/.x/agent"}]),
+                   dict(launch_items=[LAUNCH]), dict(launch_items=[LAUNCH, NEW_DAEMON]), "anomaly"),
 }
 
 
@@ -100,5 +111,7 @@ def test_false_positive_scenario(cfg, rule):
         assert hits and all(f.classification == "suspicious" and f.confidence < 1 for f in hits)
     elif expect == "anomaly-low":
         assert hits and all(f.classification == "anomaly" and f.severity == "low" for f in hits)
+    elif expect == "anomaly":
+        assert hits and all(f.classification == "anomaly" and f.confidence <= 0.5 for f in hits)
     elif expect == "low":
         assert hits and all(f.severity == "low" for f in hits)
