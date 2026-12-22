@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 - 2026-12-22
+
+### Fixed
+- The command line, the dashboard and the API report the release version. Version 0.6.0 reported 0.5.0.
+
+### Changed
+- CI also tests Python 3.15, the version of the runtime image.
+- The user guide lists all 18 rules.
+
 ## 0.6.0 - 2026-12-22
 
 ### Changed
