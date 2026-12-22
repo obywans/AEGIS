@@ -27,7 +27,7 @@ Guides and reports come in English and Spanish (`--lang es`).
 |---|---|
 | Install | Linux: Debian container (Python 3.12), CI on Ubuntu (Python 3.11 to 3.15) and a real Ubuntu 26.04 host (Python 3.14). macOS: CI runner and one MacBook (preview) |
 | Rules | Every rule has a positive test, a negative test and a false-positive test |
-| AI safety | 47 test cases, with prompt injection among them. Without a model, A.E.G.I.S. falls back to its knowledge base |
+| AI safety | 47 test cases, including prompt injection. Without a model, A.E.G.I.S. falls back to its knowledge base |
 | Shield | A lab as root on a real Linux container and on a macOS runner: block, freeze, quarantine, sshd hardening and rollback |
 | Audit log | A hash chain shows edits. An off-host anchor also shows truncation |
 

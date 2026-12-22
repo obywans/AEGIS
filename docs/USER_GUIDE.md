@@ -129,7 +129,7 @@ aegis knowledge lookup CVE-2024-3094
 sudo aegis scan-file /path/file          # ClamAV scan
 ```
 
-## Rules in version 0.2
+## Rules
 
 Details (evidence, confidence, false positives, verification): [RULES.md](RULES.md).
 
@@ -147,5 +147,9 @@ Details (evidence, confidence, false positives, verification): [RULES.md](RULES.
 | R-CFG-001 | sshd PermitRootLogin yes | T1021.004, T1110 |
 | R-CFG-002 | sshd PermitEmptyPasswords yes | T1078 |
 | R-CFG-003 | /etc/passwd, /etc/shadow or /etc/sudoers writable by all users | T1136.001 |
+| R-CFG-004 | macOS: firewall, FileVault, SIP or Gatekeeper is off | T1562.001, T1553.001, T1562.004 |
+| R-CFG-005 | Linux: a sudo rule gives root without a password | T1548.003 |
+| R-DATA-001 | Secret, repository or backup inside a folder that a web server serves | T1552.001, T1213, T1005 |
+| R-PERS-001 | macOS: LaunchAgent or LaunchDaemon added or changed | T1543.001, T1543.004 |
 | R-VULN-001 | Security updates not installed (apt or dnf) | T1190 |
 | R-RES-001 | Disk 90% full or more | - |
