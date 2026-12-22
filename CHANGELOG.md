@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 - 2026-12-22
+
+### Changed
+- Runtime image bumped from Python 3.12-slim to 3.15-slim.
+
+### Added
+- Workflow that rebuilds the project page from the README. It always builds from the default branch; release events use the tag.
+
+### Fixed
+- Pages generator line lengths.
+
 ## 0.5.0 - 2026-12-16
 
 ### Added
