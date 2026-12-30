@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 - 2026-12-30
+
+### Changed
+- The tests use httpx2, because Starlette deprecates httpx in its test client. This affects developers only.
+- The project is tested with the current dependencies, among them FastAPI 0.170.4. The program does not change, except for the version number.
+
 ## 0.6.1 - 2026-12-22
 
 ### Fixed
