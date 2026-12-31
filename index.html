@@ -2,9 +2,11 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A.E.G.I.S. | obywans</title>
 <meta name="description" content="A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).">
+<link rel="canonical" href="https://obywans.github.io/AEGIS/"><link rel="icon" href="https://obywans.github.io/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website"><meta property="og:url" content="https://obywans.github.io/AEGIS/"><meta property="og:image" content="https://obywans.github.io/img/aegis.jpg">
 <meta property="og:title" content="A.E.G.I.S."><meta property="og:description" content="A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).">
 <style>
-:root{--bg:#f7f8fa;--card:#fff;--ink:#1d2733;--mut:#5b6b7b;--acc:#1f6feb;--line:#dde3ea;--code:#eef1f5}
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1d2733;--mut:#5b6b7b;--acc:#1a5fd0;--line:#dde3ea;--code:#eef1f5}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1621;--card:#16212e;--ink:#e6edf3;--mut:#9fb0c0;--acc:#58a6ff;--line:#26384a;--code:#0b121b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -13,12 +15,12 @@ a{color:var(--acc)}header{background:linear-gradient(135deg,#0f2b46,#1f4e79);col
 .btn{display:inline-block;margin:0 10px 10px 0;padding:10px 18px;border-radius:6px;background:#fff;color:#0f2b46;text-decoration:none;font-weight:600}
 .btn.alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}
 main{padding:28px 20px 40px}article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 28px 24px}
-article img{max-width:100%;height:auto}pre,code{background:var(--code);border-radius:4px}
+article{overflow-wrap:anywhere}pre,table{overflow-wrap:normal}article img{max-width:100%;height:auto}pre,code{background:var(--code);border-radius:4px}
 code{padding:2px 5px;font-size:.92em}pre{padding:14px;overflow:auto}pre code{padding:0}
-table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+.scroll{overflow:auto;max-width:100%;margin:1em 0}table{border-collapse:collapse}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}
 h2,h3{margin-top:1.8em}blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid var(--acc);color:var(--mut)}
 footer{max-width:860px;margin:0 auto;padding:0 20px 40px;color:var(--mut);font-size:.9rem}
-a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
+a:focus-visible,pre:focus-visible,.scroll:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 </style></head><body>
 <header><div class="wrap"><h1 class="t">A.E.G.I.S.</h1><p class="tag">A.E.G.I.S. - AI Defensive Intelligence for Everyone. Local-first open-source defensive monitoring, detection, AI explanation and reversible protection for Linux and macOS (preview).</p>
 <a class="btn" href="https://github.com/obywans/AEGIS">View on GitHub</a><a class="btn alt" href="https://github.com/obywans/AEGIS/releases/latest">Latest release</a>
@@ -26,7 +28,7 @@ a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 <main><div class="wrap"><article>
 <p align="center"><img src="https://raw.githubusercontent.com/obywans/AEGIS/main/docs/img/banner.jpg" alt="A.E.G.I.S. banner" width="100%"></p>
 
-<h1 id="aegis">A.E.G.I.S.</h1>
+
 <p><strong>Autonomous Engine for Guarding Infrastructure &amp; Systems</strong></p>
 <p><a href="https://github.com/obywans/AEGIS/actions/workflows/ci.yml"><img src="https://github.com/obywans/AEGIS/actions/workflows/ci.yml/badge.svg" alt="CI" /></a> <a href="https://github.com/obywans/AEGIS/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-EUPL--1.2-blue" alt="License: EUPL-1.2" /></a></p>
 <p>A.E.G.I.S. is an open-source defensive tool for Linux and macOS (macOS is a preview). It watches one computer, reports suspicious activity and explains each finding in plain language. When you ask, it applies a defence that you can undo, and then checks that the defence works. Everything runs on your machine. A.E.G.I.S. sends no data to anyone.</p>
@@ -43,7 +45,7 @@ a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 </ol>
 <p>Guides and reports come in English and Spanish (<code>--lang es</code>).</p>
 <h2 id="what-is-tested">What is tested</h2>
-<table>
+<div class="scroll"><table>
 <thead>
 <tr>
 <th>Area</th>
@@ -72,7 +74,7 @@ a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 <td>A hash chain shows edits. An off-host anchor also shows truncation</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Not built yet: Windows, several computers, Docker container checks, phishing analysis and YARA rules. See <a href="https://github.com/obywans/AEGIS/blob/main/ROADMAP.md">ROADMAP.md</a>.</p>
 <h2 id="quick-start">Quick start</h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/obywans/AEGIS.git <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> AEGIS</span>
@@ -110,4 +112,7 @@ a:focus-visible,.btn:focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 <footer>Licence: European Union Public License 1.2. Source and issues:
 <a href="https://github.com/obywans/AEGIS">github.com/obywans/AEGIS</a>.
 Published by <a href="https://github.com/obywans">obywans</a>.</footer>
+<script>function stops(){document.querySelectorAll("pre,.scroll").forEach(function(e){
+if(e.scrollWidth>e.clientWidth)e.tabIndex=0;else e.removeAttribute("tabindex")})}
+stops();addEventListener("resize",stops);addEventListener("load",stops)</script>
 </body></html>
